@@ -1,0 +1,9 @@
+FPSJS — The First-Person Foundry
+QSOL-IMC
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This founding documentation contains no vendored VANILLAJS source,
+third-party runtime code or third-party assets. References are for research
+and do not imply affiliation or permission to reuse. Add applicable notices
+and preserve upstream attribution before importing any source or assets.
