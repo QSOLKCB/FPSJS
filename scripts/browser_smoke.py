@@ -18,8 +18,25 @@ def run(site, out):
         origin = f"http://127.0.0.1:{server.server_port}"
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+                browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+                                                  "--disable-back-forward-cache"])
                 page = browser.new_page(viewport={"width": 960, "height": 540}, accept_downloads=True)
+                # Instrument real GL calls before application code loads.
+                # Counters survive the actual same-origin navigation.
+                page.add_init_script("""() => {
+                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram']) {
+                        const original = WebGLRenderingContext.prototype[name];
+                        WebGLRenderingContext.prototype[name] = function(...args) {
+                            const result = original.apply(this,args);
+                            const key = 'fpsjs-gl-' + name;
+                            sessionStorage.setItem(key, String(Number(sessionStorage.getItem(key)||0)+1));
+                            return result;
+                        };
+                    }
+                    addEventListener('pagehide', e => {
+                        sessionStorage.setItem('fpsjs-pagehide', String(e.persisted));
+                    });
+                }""")
                 errors = []
                 external = []
                 page.on("pageerror", lambda err: errors.append(str(err)))
@@ -31,6 +48,7 @@ def run(site, out):
                         request.abort()
                 page.route("**/*", route)
                 page.goto(origin + "/")
+                page.evaluate("sessionStorage.clear()")
                 page.get_by_text("Enter Proving Ground").click()
                 page.get_by_role("button", name="Play without capture").click()
                 page.locator("#overlay").wait_for(state="hidden")
@@ -47,6 +65,64 @@ def run(site, out):
                 d.value.save_as(str(replay))
                 page.locator("#load").set_input_files(str(replay))
                 page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
+                # Control the actual file handler's async completion order.
+                # A one-tick replay B must retain its verdict after older A resolves.
+                race = page.evaluate("""async () => {
+                    const {ProvingGround,NEUTRAL,REPLAY_FORMAT,PIN} =
+                        await import('../../modules/proving-ground/index.js');
+                    const make = n => {
+                        const world = new ProvingGround(), events = [];
+                        for(let i=0;i<n;i++){world.step();events.push(NEUTRAL);}
+                        return JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events,result:world.snapshot()});
+                    };
+                    const input = document.querySelector('#load'), status = document.querySelector('#status');
+                    let finishA, finishB;
+                    const a = make(0), b = make(1);
+                    const invoke = (source, setter) => input.onchange({target:{
+                        value:'test',files:[{size:source.length,text:()=>new Promise(setter)}]}});
+                    const older = invoke(a, resolve=>finishA=resolve);
+                    const newer = invoke(b, resolve=>finishB=resolve);
+                    finishB(b); await newer;
+                    const first = status.textContent;
+                    finishA(a); await older;
+                    return [first,status.textContent];
+                }""")
+                assert race == ["Verified: 1 ticks, 0 hits."] * 2, race
+
+                # Hold a movement key across pause/resume. Inspect the real
+                # saved command tape rather than inferring cancellation from HUD.
+                page.get_by_role("button", name="Play without capture").click()
+                page.locator("#overlay").wait_for(state="hidden")
+                page.keyboard.down("w")
+                prior = page.locator("#clock").inner_text()
+                page.wait_for_function("(prior) => document.querySelector('#clock').textContent !== prior", arg=prior)
+                page.keyboard.press("Escape")
+                page.locator("#overlay").wait_for(state="visible")
+                page.get_by_role("button", name="Play without capture").click()
+                page.locator("#overlay").wait_for(state="hidden")
+                page.keyboard.down("w")  # repeat while physically held
+                prior = page.locator("#clock").inner_text()
+                page.wait_for_function("(prior) => document.querySelector('#clock').textContent !== prior", arg=prior)
+                page.keyboard.up("w")
+                page.keyboard.press("Escape")
+                page.locator("#overlay").wait_for(state="visible")
+                with page.expect_download() as d:
+                    page.get_by_role("button", name="Save replay").click()
+                held_replay = out / "held-input-replay.json"
+                d.value.save_as(str(held_replay))
+                tape = json.loads(held_replay.read_text())
+                groups = [[]]
+                for event in tape["events"]:
+                    if event is None:
+                        groups.append([])
+                    else:
+                        groups[-1].append(event)
+                assert len(groups) >= 4, groups
+                assert any(c[1] == -1 for c in groups[-3]), "held W never entered gameplay"
+                assert groups[-2] and all(c[1] == 0 for c in groups[-2]), "stale movement after resume"
+                page.locator("#load").set_input_files(str(held_replay))
+                page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
+
                 page.get_by_role("button", name="Restart").click()
                 assert page.locator("#score").inner_text() == "Hits: 0 / Shots: 0"
                 page.get_by_role("button", name="Play without capture").click()
@@ -71,12 +147,43 @@ def run(site, out):
                 gpu = page.evaluate("""() => { const gl=document.querySelector('canvas').getContext('webgl');
                     const ext=gl.getExtension('WEBGL_debug_renderer_info');
                     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); }""")
+                # Navigate away for a non-persisted pagehide, then inspect
+                # WebGL resource counts recorded by the actual application.
+                page.wait_for_function("document.pointerLockElement === null")
+                page.goto(origin + "/")
+                counts = page.evaluate("""() => {
+                    const result = {};
+                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram'])
+                        result[name] = Number(sessionStorage.getItem('fpsjs-gl-'+name)||0);
+                    result.persisted = sessionStorage.getItem('fpsjs-pagehide');
+                    return result;
+                }""")
+                assert counts == {"createBuffer": 4, "deleteBuffer": 4,
+                                  "createProgram": 1, "deleteProgram": 1,
+                                  "persisted": "false"}, counts
                 assert not errors, errors
                 assert not external, external
+
+                # A genuine disabled-WebGL browser must not acquire pointer lock.
+                with_disabled_gl = p.chromium.launch(args=["--disable-webgl"])
+                try:
+                    disabled = with_disabled_gl.new_page()
+                    disabled.goto(origin + "/demos/proving-ground/")
+                    disabled.wait_for_function("document.querySelector('#status').textContent.includes('WebGL')")
+                    message = disabled.locator("#status").inner_text()
+                    disabled.get_by_role("button", name="Capture & play").click()
+                    disabled.get_by_role("button", name="Play without capture").click()
+                    assert disabled.evaluate("document.pointerLockElement === null")
+                    assert disabled.locator("#overlay").is_visible()
+                    assert disabled.locator("#status").inner_text() == message
+                finally:
+                    with_disabled_gl.close()
                 (out / "report.json").write_text(json.dumps({
                     "browser": browser.version, "renderer": gpu,
                     "pointerLockConfirmed": capture, "fallbackHit": True, "replayVerified": True,
-                    "restart": True, "externalRequests": external, "pageErrors": errors
+                    "restart": True, "heldInputCancelled": True, "latestReplayWins": True,
+                    "unavailableWebGLCaptureBlocked": True, "cleanup": counts,
+                    "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()
         finally:
