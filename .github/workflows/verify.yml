@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
