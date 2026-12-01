@@ -5,6 +5,8 @@ All milestones are proposed. No release is accepted until exact-head evidence, r
 | Candidate | Mission | Acceptance direction |
 | --- | --- | --- |
 | v0.1.0 | FPS-BOOTSTRAP-001 — Proving Ground | Pinned core, playable original arena, replay and static package |
+| v0.1.1 | FPS-GC-001 — Allocation Discipline | Profile and reduce evidenced hot-loop allocation, with replay parity |
+| v0.1.2 | FPS-PERF-001 — Performance Observatory | Bounded GC traces, frame distributions and repeatable A/B evidence |
 | v0.2.0 | MATERIAL-001 | UVs, procedural textures, surface library and A/B comparison |
 | v0.3.0 | LIGHT-001 | Lighting, shadows, baked lightmaps and measured cost |
 | v0.4.0 | VIEWMODEL-001 | Original articulated hands, weapons and event-driven animation |

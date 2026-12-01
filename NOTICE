@@ -3,7 +3,9 @@ QSOL-IMC
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This founding documentation contains no vendored VANILLAJS source,
-third-party runtime code or third-party assets. References are for research
+VANILLAJS v3.5.0 public modules are vendored unmodified at
+9d95d74b355ec17add32db0b55f0f71130f9c004. See vendor/vanillajs/LICENSE,
+vendor/vanillajs/NOTICE and vendor/vanillajs/manifest.json.
+No other donor runtime code or assets are included. References are for research
 and do not imply affiliation or permission to reuse. Add applicable notices
 and preserve upstream attribution before importing any source or assets.

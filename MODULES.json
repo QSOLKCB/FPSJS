@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "release": "0.1.0-candidate",
+  "modules": {
+    "proving-ground": {
+      "entry": "modules/proving-ground/index.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "proving-ground-render": {
+      "entry": "modules/proving-ground/render.js",
+      "environment": "browser-webgl1",
+      "status": "experimental"
+    }
+  },
+  "vendor": "vendor/vanillajs/manifest.json"
+}
