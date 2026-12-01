@@ -2,7 +2,7 @@
 // Compare the exact released source against the candidate on one Node runtime.
 // No timing threshold: correctness and structural allocation contracts are gates.
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, readFileSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -48,6 +48,9 @@ try {
       cmd[2]=i%2?.013:-.011;cmd[3]=i%2?.0007:-.0006;
       cmd[4]=+(i%97===0);cmd[5]=+(i%53<12);cmd[6]=+(i%29<5);
       cmd[7]=+(i%31===0);cmd[8]=+(i%181===0);cmd[9]=+(i%67<13);
+      // First neutral interval exercises confirmed hits before the movement
+      // stress; the rest of the range must remain playable for all samples.
+      if(i<60){cmd.fill(0);cmd[7]=+(i===2||i===24);cmd[8]=+(i===48);}
       const accepted=legacy?world.step(cmd):tape.step(cmd);
       assert.equal(accepted,true,'fixture ended early');
       if(legacy)events.push(cmd.slice());
@@ -70,7 +73,7 @@ try {
   const reference=finish('baseline',workload('baseline',N,s=>expected.push(s)));
   let index=0;
   const actual=finish('candidate',workload('candidate',N,s=>assert.deepEqual(s,expected[index++])));
-  assert.equal(index,N);assert.equal(actual.json,reference.json);assert.equal(actual.quantile,reference.quantile);
+  assert.equal(index,N);assert.ok(reference.snapshot.hits>=2,'fixture must exercise confirmed damage');assert.equal(actual.json,reference.json);assert.equal(actual.quantile,reference.quantile);
   assert.deepEqual(candidate.verifyReplay(reference.json),reference.snapshot);
   assert.equal(actual.storage.retainedCommandArrays,0);
   assert.equal(actual.storage.chunks,Math.ceil(N/256));
@@ -113,6 +116,7 @@ try {
   const allocations=[await sample('baseline'),await sample('candidate')];
   const report={format:'fpsjs.gc.001.v1',baseline:BASE,head:git('rev-parse','HEAD').toString().trim(),
     node:process.version,v8:process.versions.v8,platform:process.platform,arch:process.arch,ticks:N,
+    combat:{shots:reference.snapshot.shots,hits:reference.snapshot.hits,remaining:reference.snapshot.remaining},
     parity:{everyTick:true,replayBytes:true,quantiles:true,replaySHA256:digest(reference.json),
       finalSnapshotSHA256:digest(JSON.stringify(reference.snapshot))},
     storage:{baseline:reference.storage,candidate:actual.storage},
