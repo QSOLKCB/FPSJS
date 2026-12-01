@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {ProvingGround,MAX_TICKS,REPLAY_FORMAT,PIN} from './index.js';
+import {ProvingGround,MAX_TICKS,REPLAY_FORMAT,PIN,NEUTRAL} from './index.js';
 
 export const REPLAY_CHUNK_TICKS=256;
 // Each tick: two binary64 look deltas, eight signed byte controls.
@@ -17,7 +17,7 @@ export class ReplayLog {
   }
   get ticks(){return this.#ticks;}
   #check(){if(this.#world.tick!==this.#ticks)throw new Error('recording world advanced outside its tape');}
-  step(command){
+  step(command=NEUTRAL){
     this.#check();
     if(this.#world.complete)return this.#world.step(command);
     const n=this.#ticks,chunkIndex=Math.floor(n/REPLAY_CHUNK_TICKS),slot=n%REPLAY_CHUNK_TICKS;

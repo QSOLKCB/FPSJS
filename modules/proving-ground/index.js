@@ -31,6 +31,7 @@ export function validateCommand(c){
   return c;
 }
 export class ProvingGround{
+  #timerInput;#feelInput;
   constructor(){
     this.player=createCharacter({position:[0,0,3]});this.feel=new WeaponFeel(recipe);
     this.combat=new Combat3D({actors:[{id:'player',team:0,position:[0,0,3],health:100,armour:0},...TARGETS.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids:SOLIDS});
@@ -38,8 +39,8 @@ export class ProvingGround{
     this.origin=[0,1.62,3];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
     this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose];this.commands=[null];
     // Owned scratch records are never published as snapshots.
-    this._timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
-    this._feelInput={actor:'player',origin:this.origin,timer:this._timerInput,reload:false};
+    this.#timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
+    this.#feelInput={actor:'player',origin:this.origin,timer:this.#timerInput,reload:false};
     this.summary={shot:false,hit:false,damage:0,reloading:false};this.aim=this.feel.aim();this.view=this.feel.presentation();
   }
   // Combat3D orders actor IDs; player is first in this fixed scenario.
@@ -63,8 +64,8 @@ export class ProvingGround{
     this.combat.setPoses(this.poses);
     this.origin[0]=this.player.position[0];this.origin[1]=this.player.position[1]+this.player.eyeHeight;this.origin[2]=this.player.position[2];
     this.feel.setADS(!!c[9]);if(c[7])this.feel.trigger();
-    this.#copyTimer(this._timerInput);this._feelInput.reload=!!c[8];
-    this.commands[0]=this.feel.step(this._feelInput);
+    this.#copyTimer(this.#timerInput);this.#feelInput.reload=!!c[8];
+    this.commands[0]=this.feel.step(this.#feelInput);
     const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
     const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.state.weapons[0].timers[0].reloadRemaining>0;
     for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}

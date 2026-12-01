@@ -31,3 +31,5 @@ This is a candidate. CI is configured but outcomes must be checked at the exact 
 ## Review corrections
 
 Replay comparison ignores object member order but preserves arrays and exact field values. Browser capture requires renderer readiness; replay imports use latest-selection ownership. FPSJS's GroundClock adapter handles near-whole discarded debt after the catch-up cap without editing the pinned clock. Checkout attributes preserve exact vendor bytes even with core.autocrlf=true; the static packager copies explicit runtime paths only. Browser verification exercises held-input cancellation, asynchronous replay ordering, unavailable WebGL and actual non-persisted page removal with GPU resource counters. No vendor code changes.
+
+FPS-GC-001 supersedes the bootstrap's per-tick replay arrays and diagnostic slice allocations; see [Allocation Discipline](FPS_GC_001.md). The v1 replay wire format remains unchanged.
