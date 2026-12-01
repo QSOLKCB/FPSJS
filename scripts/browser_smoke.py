@@ -23,23 +23,23 @@ def run(site, out):
                 page = browser.new_page(viewport={"width": 960, "height": 540}, accept_downloads=True)
                 # Instrument real GL calls before application code loads.
                 # Counters survive the actual same-origin navigation.
-                page.add_init_script("""() => {
+                page.add_init_script("""(() => {
+                    const counts = Object.create(null);
                     for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram']) {
+                        counts[name] = 0;
                         const original = WebGLRenderingContext.prototype[name];
                         WebGLRenderingContext.prototype[name] = function(...args) {
                             const result = original.apply(this,args);
-                            const key = 'fpsjs-gl-' + name;
-                            sessionStorage.setItem(key, String(Number(sessionStorage.getItem(key)||0)+1));
+                            counts[name]++;
                             return result;
                         };
                     }
-                    addEventListener('pagehide', e => {
-                        sessionStorage.setItem('fpsjs-pagehide', String(e.persisted));
-                    });
-                }""")
+                    window.__fpsjsGLCounts = counts;
+                })()""")
                 errors = []
                 external = []
                 page.on("pageerror", lambda err: errors.append(str(err)))
+                page.on("console", lambda msg: print(f"browser {msg.type}: {msg.text}", flush=True) if msg.type == "error" else None)
                 def route(request):
                     if request.request.url.startswith(origin + "/"):
                         request.continue_()
@@ -50,8 +50,28 @@ def run(site, out):
                 page.goto(origin + "/")
                 page.evaluate("sessionStorage.clear()")
                 page.get_by_text("Enter Proving Ground").click()
-                page.get_by_role("button", name="Play without capture").click()
-                page.locator("#overlay").wait_for(state="hidden")
+                page.wait_for_load_state("load")
+                try:
+                    page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'", timeout=10000)
+                    page.evaluate("""() => {
+                        if (!window.__fpsjsGLCounts) throw new Error('GL instrumentation missing');
+                        addEventListener('pagehide', e => {
+                            sessionStorage.setItem('fpsjs-cleanup', JSON.stringify({
+                                ...window.__fpsjsGLCounts, persisted: String(e.persisted)
+                            }));
+                        });
+                    }""")
+                    page.get_by_role("button", name="Play without capture").click()
+                    page.locator("#overlay").wait_for(state="hidden", timeout=10000)
+                except Exception:
+                    print("Startup diagnostics:", page.evaluate("""() => ({
+                        status: document.querySelector('#status')?.textContent,
+                        renderer: document.querySelector('#view')?.dataset.renderer,
+                        focused: document.hasFocus(), hidden: document.hidden,
+                        counts: window.__fpsjsGLCounts
+                    })"""), "page errors:", errors, flush=True)
+                    page.screenshot(path=str(out / "startup-failure.png"))
+                    raise
                 page.wait_for_timeout(150)
                 assert page.locator("#score").inner_text() == "Hits: 0 / Shots: 0"
                 page.keyboard.press("f")
@@ -151,13 +171,7 @@ def run(site, out):
                 # WebGL resource counts recorded by the actual application.
                 page.wait_for_function("document.pointerLockElement === null")
                 page.goto(origin + "/")
-                counts = page.evaluate("""() => {
-                    const result = {};
-                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram'])
-                        result[name] = Number(sessionStorage.getItem('fpsjs-gl-'+name)||0);
-                    result.persisted = sessionStorage.getItem('fpsjs-pagehide');
-                    return result;
-                }""")
+                counts = page.evaluate("JSON.parse(sessionStorage.getItem('fpsjs-cleanup'))")
                 assert counts == {"createBuffer": 4, "deleteBuffer": 4,
                                   "createProgram": 1, "deleteProgram": 1,
                                   "persisted": "false"}, counts
@@ -171,8 +185,13 @@ def run(site, out):
                     disabled.goto(origin + "/demos/proving-ground/")
                     disabled.wait_for_function("document.querySelector('#status').textContent.includes('WebGL')")
                     message = disabled.locator("#status").inner_text()
-                    disabled.get_by_role("button", name="Capture & play").click()
-                    disabled.get_by_role("button", name="Play without capture").click()
+                    assert disabled.get_by_role("button", name="Capture & play").is_disabled()
+                    assert disabled.get_by_role("button", name="Play without capture").is_disabled()
+                    # Even a synthetic handler call cannot bypass renderer admission.
+                    disabled.evaluate("""() => {
+                        document.querySelector('#start').onclick();
+                        document.querySelector('#fallback').onclick();
+                    }""")
                     assert disabled.evaluate("document.pointerLockElement === null")
                     assert disabled.locator("#overlay").is_visible()
                     assert disabled.locator("#status").inner_text() == message

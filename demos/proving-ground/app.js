@@ -22,9 +22,10 @@ function cancel(){world.cancel();if(events.at(-1)!==null)events.push(null);}
 function pause(message='Paused. Choose a mode to resume.',release=true){
   generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();if(was)cancel();
   if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
-  overlay.hidden=false;status.textContent=message;$('heading').textContent=world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';updateHUD();
+  overlay.hidden=false;syncReady();status.textContent=message;$('heading').textContent=world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';updateHUD();
 }
 function ready(){return !disposed&&!contextLost&&!!view&&!world.complete;}
+function syncReady(){const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':view?'complete':'unavailable';}
 function begin(kind){
   if(!ready())return false;
   generation++;clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);return true;
@@ -78,10 +79,10 @@ function frame(now){
     if(running)raf=requestAnimationFrame(frame);
   }catch(e){pause('Runtime error: '+e.message);}
 }
-$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();events=[];samples.clear();hud.clear();$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();};
+$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();events=[];samples.clear();hud.clear();$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();syncReady();};
 $('save').onclick=()=>{const blob=new Blob([JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events,result:world.snapshot()})],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;});
-canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent='WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}});
-window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();}});
-try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){view?.dispose();view=null;status.textContent=e.message;}
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;syncReady();});
+canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent='WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
+window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();syncReady();}});
+try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){view?.dispose();view=null;status.textContent='Renderer initialization failed: '+e.message;console.error(e);}finally{syncReady();}
