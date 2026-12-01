@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+import {ProvingGround,NEUTRAL,REPLAY_FORMAT,PIN,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
+import {GroundView,FrameSamples} from '../../modules/proving-ground/render.js';
+import {FixedClock} from '../../vendor/vanillajs/modules/time/index.js';
+const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
+const clock=new FixedClock({step:1/60,maxFrame:.1,maxSteps:5}),samples=new FrameSamples();
+let world=new ProvingGround(),events=[],view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0;
+const keys=new Set(),edges=new Set(),blocked=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
+const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+const hud=new Map();
+function write(id,value){if(hud.get(id)!==value){hud.set(id,value);$(id).textContent=value;}}
+function updateHUD(){
+  const timer=world.timer();
+  write('ammo',timer.reloadRemaining>0?'RELOADING':timer.ammo+' / '+timer.reserve);
+  write('targets','Targets: '+world.remaining);write('score','Hits: '+world.hits+' / Shots: '+world.shots);
+  const sec=Math.floor(world.tick/60);write('clock',String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'));
+  $('cross').classList.toggle('hit',world.view.hit>0);$('gun').classList.toggle('flash',world.view.flash>0);
+  $('gun').style.transform='translate('+(-world.view.ads*23)+'%, '+(world.view.recoil*70)+'%)';
+}
+function clearInput(){for(const k of keys)blocked.add(k);keys.clear();edges.clear();yaw=0;pitch=0;mouseFire=false;mouseADS=false;drag=false;fireEdge=false;}
+function cancel(){world.cancel();if(events.at(-1)!==null)events.push(null);}
+function pause(message='Paused. Choose a mode to resume.',release=true){
+  generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();if(was)cancel();
+  if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
+  overlay.hidden=false;status.textContent=message;$('heading').textContent=world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';updateHUD();
+}
+function begin(kind){
+  if(disposed||contextLost||!view||world.complete)return;
+  clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);
+}
+$('start').onclick=()=>{
+  if(pending||running||world.complete||disposed||contextLost)return;
+  if(!canvas.requestPointerLock){status.textContent='Pointer Lock unavailable; choose play without capture.';return;}
+  pending=true;status.textContent='Requesting capture…';const token=++generation;
+  try{const result=canvas.requestPointerLock();if(result?.catch)result.catch(()=>{if(token===generation&&pending)pause('Capture denied. Choose play without capture.');});}catch{pause('Capture unavailable. Choose play without capture.');}
+};
+$('fallback').onclick=()=>{if(pending||running||world.complete)return;begin('fallback');};
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement===canvas){if(pending)begin('locked');else if(!running||mode!=='locked')document.exitPointerLock();}
+  else if(running&&mode==='locked'||pending)pause('Mouse released. Resume deliberately.',false);
+});
+document.addEventListener('pointerlockerror',()=>{if(pending)pause('Capture denied. Choose play without capture.');});
+window.addEventListener('keydown',e=>{
+  if(e.code==='Escape'&&(running||pending)){pause();return;}
+  if(!running||!tracked.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();
+  if(!e.repeat&&!keys.has(e.code)){blocked.delete(e.code);keys.add(e.code);edges.add(e.code);}
+});
+window.addEventListener('keyup',e=>{keys.delete(e.code);blocked.delete(e.code);});
+window.addEventListener('blur',()=>{if(running||pending)pause('Focus lost. Resume deliberately.');});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(running||pending))pause('Tab hidden. Resume deliberately.');});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('mousedown',e=>{if(!running)return;if(e.button===0){if(!mouseFire)fireEdge=true;mouseFire=true;}if(e.button===2){mouseADS=true;drag=true;}});
+window.addEventListener('mouseup',e=>{if(e.button===0)mouseFire=false;if(e.button===2){mouseADS=false;drag=false;}});
+window.addEventListener('mousemove',e=>{if(!running||!(mode==='locked'||drag))return;if(Number.isFinite(e.movementX)&&Number.isFinite(e.movementY)){yaw+=-e.movementX*.002;pitch+=-e.movementY*.002;}});
+function tick(){
+  const down=k=>keys.has(k)?1:0, take=k=>edges.has(k)?1:0;
+  cmd[0]=down('KeyD')-down('KeyA');cmd[1]=down('KeyS')-down('KeyW');
+  const limit=x=>Math.max(-Math.PI,Math.min(Math.PI,x));
+  const dx=limit(yaw),dy=limit(pitch);yaw-=dx;pitch-=dy;
+  cmd[2]=limit(dx+(down('ArrowLeft')-down('ArrowRight'))*.025);cmd[3]=limit(dy+(down('ArrowUp')-down('ArrowDown'))*.025);
+  cmd[4]=take('Space');cmd[5]=down('KeyC');cmd[6]=down('ShiftLeft')||down('ShiftRight');cmd[7]=take('KeyF')||Number(fireEdge);cmd[8]=take('KeyR');cmd[9]=down('KeyQ')||Number(mouseADS);
+  edges.clear();fireEdge=false;
+  if(world.step(cmd))events.push(cmd.slice());
+  if(world.complete)pause(world.remaining===0?'All training targets cleared. Save your replay or restart.':'Session tick limit reached.');
+}
+function frame(now){
+  if(!running)return;
+  try{
+    if(last!==null){const dt=now-last;samples.add(dt);clock.advance(dt/1000,tick);}last=running?now:null;
+    view.draw(world);updateHUD();
+    if(now-perfAt>=1000){perfAt=now;write('perf','RAF p95: '+samples.p95().toFixed(1)+' ms');}
+    if(running)raf=requestAnimationFrame(frame);
+  }catch(e){pause('Runtime error: '+e.message);}
+}
+$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();events=[];samples.clear();hud.clear();$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();};
+$('save').onclick=()=>{const blob=new Blob([JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events,result:world.snapshot()})],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('load').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;const token=generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const result=verifyReplay(await file.text());if(token===generation)status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(token===generation)status.textContent='Rejected: '+err.message;}};
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;});
+canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);contextLost=false;view.draw(world);status.textContent='WebGL restored. Resume deliberately.';}catch(e){status.textContent=e.message;}});
+window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();}});
+try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){status.textContent=e.message;}
