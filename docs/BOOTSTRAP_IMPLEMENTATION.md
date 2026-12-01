@@ -16,6 +16,8 @@ uv run --with playwright==1.56.0 python -m playwright install chromium
 uv run --with playwright==1.56.0 python scripts/browser_smoke.py --site /tmp/fpsjs-site --out /tmp/fpsjs-evidence
 ```
 
+CI explicitly uses Ubuntu 24.04 with Playwright 1.56.0. Ubuntu 26.04 on the floating ubuntu-latest runner failed browser dependency installation in run 46600876706, after all seven Node tests, the Python test and packaging passed. Keep the browser installation and smoke tests mandatory; review runner and Playwright upgrades together.
+
 The offline verifier checks exact upstream Git blobs and SHA-256, closure and tamper rejection. The browser suite runs packaged local HTTP, fallback aiming, a real target hit, replay export/verification, restart, a pointer-lock request and blocked remote requests. A denied headless pointer lock is not proof of native capture compatibility. Browser report records renderer identity; no hardware FPS assertion.
 
 ## Allocation discipline
