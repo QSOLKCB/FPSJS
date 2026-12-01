@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+import {ProvingGround,MAX_TICKS,REPLAY_FORMAT,PIN} from './index.js';
+
+export const REPLAY_CHUNK_TICKS=256;
+// Each tick: two binary64 look deltas, eight signed byte controls.
+// Cancellation is an idempotent marker at a tick boundary, not a tick.
+const CONTROL_FIELDS=Object.freeze([0,1,4,5,6,7,8,9]);
+
+/** Own a command tape for a fresh ProvingGround. No per-tick retained JS
+ * array; chunks grow only as needed. JSON arrays are materialised on export.
+ * Only step/cancel through this owner while recording. */
+export class ReplayLog {
+  #world;#chunks=[];#cancelled=new Uint8Array(MAX_TICKS+1);#ticks=0;#cancels=0;
+  constructor(world){
+    if(!(world instanceof ProvingGround)||world.tick!==0)throw new TypeError('fresh ProvingGround required');
+    this.#world=world;
+  }
+  get ticks(){return this.#ticks;}
+  #check(){if(this.#world.tick!==this.#ticks)throw new Error('recording world advanced outside its tape');}
+  step(command){
+    this.#check();
+    if(this.#world.complete)return this.#world.step(command);
+    const n=this.#ticks,chunkIndex=Math.floor(n/REPLAY_CHUNK_TICKS),slot=n%REPLAY_CHUNK_TICKS;
+    // Prepare storage before authoritative mutation. Do not retain a chunk
+    // for an invalid command unless a later accepted tick needs that slot.
+    const chunk=this.#chunks[chunkIndex]??{
+      look:new Float64Array(REPLAY_CHUNK_TICKS*2),
+      controls:new Int8Array(REPLAY_CHUNK_TICKS*8)
+    };
+    // World owns strict command admission, including accessor rejection.
+    if(!this.#world.step(command))return false;
+    this.#chunks[chunkIndex]=chunk;
+    chunk.look[slot*2]=command[2];chunk.look[slot*2+1]=command[3];
+    for(let i=0;i<8;i++)chunk.controls[slot*8+i]=command[CONTROL_FIELDS[i]];
+    this.#ticks++;
+    return true;
+  }
+  cancel(){
+    this.#check();this.#world.cancel();
+    if(!this.#cancelled[this.#ticks]){this.#cancelled[this.#ticks]=1;this.#cancels++;}
+  }
+  stats(){
+    return {ticks:this.#ticks,cancellations:this.#cancels,chunks:this.#chunks.length,
+      retainedCommandArrays:0,typedBytes:this.#cancelled.byteLength+
+        this.#chunks.length*REPLAY_CHUNK_TICKS*24};
+  }
+  toEvents(){
+    this.#check();
+    const events=new Array(this.#ticks+this.#cancels);let cursor=0;
+    for(let n=0;n<=this.#ticks;n++){
+      if(this.#cancelled[n])events[cursor++]=null;
+      if(n===this.#ticks)break;
+      const chunk=this.#chunks[Math.floor(n/REPLAY_CHUNK_TICKS)],slot=n%REPLAY_CHUNK_TICKS;
+      const command=new Array(10);
+      command[2]=chunk.look[slot*2];command[3]=chunk.look[slot*2+1];
+      for(let i=0;i<8;i++)command[CONTROL_FIELDS[i]]=chunk.controls[slot*8+i];
+      events[cursor++]=command;
+    }
+    return events;
+  }
+  serialize(){
+    return JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events:this.toEvents(),result:this.#world.snapshot()});
+  }
+}

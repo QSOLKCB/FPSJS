@@ -37,9 +37,19 @@ export class ProvingGround{
     this.tick=0;this.shots=0;this.hits=0;this.remaining=TARGETS.length;this.state=this.combat.snapshot();
     this.origin=[0,1.62,3];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
     this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose];this.commands=[null];
+    // Owned scratch records are never published as snapshots.
+    this._timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
+    this._feelInput={actor:'player',origin:this.origin,timer:this._timerInput,reload:false};
     this.summary={shot:false,hit:false,damage:0,reloading:false};this.aim=this.feel.aim();this.view=this.feel.presentation();
   }
-  timer(){const {id,...timer}=this.state.weapons.find(w=>w.actor==='player').timers[0];return timer;}
+  // Combat3D orders actor IDs; player is first in this fixed scenario.
+  timer(){return this.#copyTimer({});}
+  #copyTimer(out){
+    const t=this.state.weapons[0].timers[0];
+    out.ammo=t.ammo;out.reserve=t.reserve;out.magazineSize=t.magazineSize;
+    out.cooldown=t.cooldown;out.reloadRemaining=t.reloadRemaining;out.phase=t.phase;
+    return out;
+  }
   get complete(){return this.remaining===0||this.tick>=MAX_TICKS;}
   cancel(){this.feel.cancel();this.combat.cancelTriggers();this.state=this.combat.snapshot();this.view=this.feel.presentation();}
   step(command=NEUTRAL){
@@ -53,9 +63,10 @@ export class ProvingGround{
     this.combat.setPoses(this.poses);
     this.origin[0]=this.player.position[0];this.origin[1]=this.player.position[1]+this.player.eyeHeight;this.origin[2]=this.player.position[2];
     this.feel.setADS(!!c[9]);if(c[7])this.feel.trigger();
-    this.commands[0]=this.feel.step({actor:'player',origin:this.origin,timer:this.timer(),reload:!!c[8]});
+    this.#copyTimer(this._timerInput);this._feelInput.reload=!!c[8];
+    this.commands[0]=this.feel.step(this._feelInput);
     const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
-    const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.timer().reloadRemaining>0;
+    const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.state.weapons[0].timers[0].reloadRemaining>0;
     for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}
     this.feel.confirm(s);this.view=this.feel.presentation();
     this.remaining=0;for(const a of this.state.actors)if(a.id!=='player'&&a.health>0)this.remaining++;
