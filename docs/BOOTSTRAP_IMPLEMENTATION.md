@@ -20,7 +20,7 @@ The offline verifier checks exact upstream Git blobs and SHA-256, closure and ta
 
 ## Allocation discipline
 
-Static scene and target meshes are uploaded once, retained across play and restart, and disposed on page removal/context loss. One bounded typed-array stream builds geometry. The frame diagnostic uses a fixed 240-sample ring, with sorting only during the throttled p95 read. The game reuses input/movement/pose records and avoids combat snapshots in render loops. It still allocates on ticks, validates commands, copies upstream snapshots, and records bounded replay commands. The upstream renderer still allocates camera matrices. No zero-allocation or reduced-GC claim. Dedicated FPS-GC-001 and FPS-PERF-001 follow this bootstrap. Do not weaken validation to reduce allocation.
+Static scene and target meshes are uploaded once, retained across play and restart, and disposed on page removal/context loss. One bounded typed-array stream builds geometry. The frame diagnostic uses a fixed 240-sample ring, with sorting only during the throttled p95 read. The game reuses input/movement/pose records, updates HUD on simulation ticks rather than every frame, and avoids combat snapshots in render loops. It still allocates on ticks, validates commands, copies upstream snapshots, and records bounded replay commands. The upstream renderer still allocates camera matrices. No zero-allocation or reduced-GC claim. Dedicated FPS-GC-001 and FPS-PERF-001 follow this bootstrap. Do not weaken validation to reduce allocation.
 
 ## Evidence status
 

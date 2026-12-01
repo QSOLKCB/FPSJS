@@ -14,7 +14,7 @@ test('real Combat3D target hits, finite magazine and reload',()=>{
   assert.equal(w.timer().ammo,8);assert.equal(w.timer().reserve,47);
 });
 test('movement, static wall and crouch/jump',()=>{
-  const w=new ProvingGround();run(w,3);run(w,150,cmd({0:1}));
+  const w=new ProvingGround();run(w,3);run(w,60,cmd({1:-1}));run(w,150,cmd({0:1}));
   assert.ok(w.player.position[0]>5&&w.player.position[0]<=8.151);
   w.step(cmd({5:1}));assert.ok(w.player.crouched);
   w.step();assert.equal(w.player.crouched,false);

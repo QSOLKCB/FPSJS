@@ -5,19 +5,19 @@ import {FixedClock} from '../../vendor/vanillajs/modules/time/index.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
 const clock=new FixedClock({step:1/60,maxFrame:.1,maxSteps:5}),samples=new FrameSamples();
 let world=new ProvingGround(),events=[],view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0;
-const keys=new Set(),edges=new Set(),blocked=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
+const keys=new Set(),edges=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
 const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const hud=new Map();
 function write(id,value){if(hud.get(id)!==value){hud.set(id,value);$(id).textContent=value;}}
 function updateHUD(){
-  const timer=world.timer();
+  const timer=world.state.weapons[0].timers[0];
   write('ammo',timer.reloadRemaining>0?'RELOADING':timer.ammo+' / '+timer.reserve);
   write('targets','Targets: '+world.remaining);write('score','Hits: '+world.hits+' / Shots: '+world.shots);
   const sec=Math.floor(world.tick/60);write('clock',String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'));
   $('cross').classList.toggle('hit',world.view.hit>0);$('gun').classList.toggle('flash',world.view.flash>0);
   $('gun').style.transform='translate('+(-world.view.ads*23)+'%, '+(world.view.recoil*70)+'%)';
 }
-function clearInput(){for(const k of keys)blocked.add(k);keys.clear();edges.clear();yaw=0;pitch=0;mouseFire=false;mouseADS=false;drag=false;fireEdge=false;}
+function clearInput(){keys.clear();edges.clear();yaw=0;pitch=0;mouseFire=false;mouseADS=false;drag=false;fireEdge=false;}
 function cancel(){world.cancel();if(events.at(-1)!==null)events.push(null);}
 function pause(message='Paused. Choose a mode to resume.',release=true){
   generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();if(was)cancel();
@@ -32,6 +32,7 @@ $('start').onclick=()=>{
   if(pending||running||world.complete||disposed||contextLost)return;
   if(!canvas.requestPointerLock){status.textContent='Pointer Lock unavailable; choose play without capture.';return;}
   pending=true;status.textContent='Requesting capture…';const token=++generation;
+  setTimeout(()=>{if(token===generation&&pending)pause('Capture unavailable; request timed out. Choose play without capture.');},3000);
   try{const result=canvas.requestPointerLock();if(result?.catch)result.catch(()=>{if(token===generation&&pending)pause('Capture denied. Choose play without capture.');});}catch{pause('Capture unavailable. Choose play without capture.');}
 };
 $('fallback').onclick=()=>{if(pending||running||world.complete)return;begin('fallback');};
@@ -43,21 +44,21 @@ document.addEventListener('pointerlockerror',()=>{if(pending)pause('Capture deni
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&(running||pending)){pause();return;}
   if(!running||!tracked.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();
-  if(!e.repeat&&!keys.has(e.code)){blocked.delete(e.code);keys.add(e.code);edges.add(e.code);}
+  if(!e.repeat&&!keys.has(e.code)){keys.add(e.code);edges.add(e.code);}
 });
-window.addEventListener('keyup',e=>{keys.delete(e.code);blocked.delete(e.code);});
+window.addEventListener('keyup',e=>{keys.delete(e.code);});
 window.addEventListener('blur',()=>{if(running||pending)pause('Focus lost. Resume deliberately.');});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(running||pending))pause('Tab hidden. Resume deliberately.');});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('mousedown',e=>{if(!running)return;if(e.button===0){if(!mouseFire)fireEdge=true;mouseFire=true;}if(e.button===2){mouseADS=true;drag=true;}});
 window.addEventListener('mouseup',e=>{if(e.button===0)mouseFire=false;if(e.button===2){mouseADS=false;drag=false;}});
-window.addEventListener('mousemove',e=>{if(!running||!(mode==='locked'||drag))return;if(Number.isFinite(e.movementX)&&Number.isFinite(e.movementY)){yaw+=-e.movementX*.002;pitch+=-e.movementY*.002;}});
+window.addEventListener('mousemove',e=>{if(!running||!(mode==='locked'||drag))return;if(Number.isFinite(e.movementX)&&Number.isFinite(e.movementY)){yaw=Math.max(-1024,Math.min(1024,yaw-e.movementX*.002));pitch=Math.max(-1024,Math.min(1024,pitch-e.movementY*.002));}});
 function tick(){
   const down=k=>keys.has(k)?1:0, take=k=>edges.has(k)?1:0;
   cmd[0]=down('KeyD')-down('KeyA');cmd[1]=down('KeyS')-down('KeyW');
   const limit=x=>Math.max(-Math.PI,Math.min(Math.PI,x));
-  const dx=limit(yaw),dy=limit(pitch);yaw-=dx;pitch-=dy;
-  cmd[2]=limit(dx+(down('ArrowLeft')-down('ArrowRight'))*.025);cmd[3]=limit(dy+(down('ArrowUp')-down('ArrowDown'))*.025);
+  yaw+=(down('ArrowLeft')-down('ArrowRight'))*.025;pitch+=(down('ArrowUp')-down('ArrowDown'))*.025;
+  cmd[2]=limit(yaw);cmd[3]=limit(pitch);yaw-=cmd[2];pitch-=cmd[3];
   cmd[4]=take('Space');cmd[5]=down('KeyC');cmd[6]=down('ShiftLeft')||down('ShiftRight');cmd[7]=take('KeyF')||Number(fireEdge);cmd[8]=take('KeyR');cmd[9]=down('KeyQ')||Number(mouseADS);
   edges.clear();fireEdge=false;
   if(world.step(cmd))events.push(cmd.slice());
@@ -66,8 +67,9 @@ function tick(){
 function frame(now){
   if(!running)return;
   try{
+    const previousTick=world.tick;
     if(last!==null){const dt=now-last;samples.add(dt);clock.advance(dt/1000,tick);}last=running?now:null;
-    view.draw(world);updateHUD();
+    view.draw(world);if(previousTick!==world.tick)updateHUD();
     if(now-perfAt>=1000){perfAt=now;write('perf','RAF p95: '+samples.p95().toFixed(1)+' ms');}
     if(running)raf=requestAnimationFrame(frame);
   }catch(e){pause('Runtime error: '+e.message);}
