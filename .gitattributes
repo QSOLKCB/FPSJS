@@ -1,0 +1,2 @@
+# Vendored source is checked against immutable upstream byte hashes.
+vendor/vanillajs/** -text

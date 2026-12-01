@@ -12,9 +12,9 @@ FPSJS is a planned 3D PureJS companion engine for first-person games, from textu
 
 ## Status
 
-Founding design only. No FPSJS runtime, playable demo, verified performance figures or imported engine/donor code yet. GitHub Pages has been configured by the owner; a playable entry point is part of the bootstrap mission.
+FPS-BOOTSTRAP-001 implementation candidate: [Proving Ground](demos/proving-ground/) is an original playable target range with fixed 60 Hz combat, local replay verification and retained WebGL geometry. See [implementation and limitations](docs/BOOTSTRAP_IMPLEMENTATION.md). No release, deployed build or measured performance is claimed until verification and owner acceptance.
 
-FPSJS is independently developed and released. [VANILLAJS](https://github.com/QSOLKCB/VANILLAJS) remains unchanged. The proposed first dependency is its v3.5.0 release, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`. No floating main, CDN imports or compulsory framework.
+FPSJS is independently developed and released. [VANILLAJS](https://github.com/QSOLKCB/VANILLAJS) remains unchanged. The first pinned dependency is its v3.5.0 release, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`. No floating main, CDN imports or compulsory framework.
 
 ## What we intend to build
 

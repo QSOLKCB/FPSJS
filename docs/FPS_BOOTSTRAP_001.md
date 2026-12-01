@@ -1,6 +1,6 @@
 # FPS-BOOTSTRAP-001 — Proving Ground
 
-Status: proposed implementation mission; separate PR.
+Status: implementation candidate; see [actual scope and verification](BOOTSTRAP_IMPLEMENTATION.md).
 
 ## Baseline
 
@@ -8,10 +8,10 @@ VANILLAJS v3.5.0 at `9d95d74b355ec17add32db0b55f0f71130f9c004` ([commit](https:/
 
 ```
 character collision combat3d input math navigation
-projectiles render-webgl time weapon-feel weapons
+projectiles render-webgl time weapon-feel weapons render-packing
 ```
 
-Fetch the exact files from this commit and verify imports against the declared closure. Preserve upstream licence/notice obligations. Record each relative path, hash and any authorised derivative separately. No source has been imported in this documentation PR.
+Fetch the exact files from this commit and verify imports against the declared closure. Preserve upstream licence/notice obligations. Record each relative path, hash and any authorised derivative separately. The candidate vendors these twelve modules, including the allocation-conscious render-packing addition, and upstream notices.
 
 ## Scope
 

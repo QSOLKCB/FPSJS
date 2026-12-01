@@ -1,12 +1,12 @@
 # FPSJS architecture — founding proposal
 
-Status: proposed; no runtime APIs are yet published.
+Status: bootstrap implementation candidate; no stable runtime APIs are yet published.
 
 ## Dependency direction
 
 Game-owned rules, assets and UI → FPSJS adapters and specialised modules → source-pinned VANILLAJS public modules → native browser APIs. VANILLAJS never imports FPSJS. Existing games may continue independently.
 
-The proposed bootstrap dependency is VANILLAJS v3.5.0, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`, resolved from the release ref. The manifest at that commit contains the eleven-module closure listed in the bootstrap mission. Import only that closure plus legally required notices; record paths and SHA-256 hashes. Future additions require explicit manifest review.
+The bootstrap dependency is VANILLAJS v3.5.0, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`, resolved from the release ref. The manifest at that commit contains the twelve-module closure listed in the bootstrap mission. Import only that closure plus legally required notices; record paths and SHA-256 hashes. Future additions require explicit manifest review.
 
 ## Ownership
 

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
+import {BoxVertexStream} from '../../vendor/vanillajs/modules/render-packing/index.js';
+import {SOLIDS,TARGETS} from './index.js';
+
+// Renderer receives simulation-owned data read-only. Geometry is uploaded once.
+export class GroundView{
+  constructor(canvas){
+    this.renderer=new Renderer(canvas);this.canvas=canvas;
+    const stream=new BoxVertexStream(256);
+    for(const {id,box:{min,max}} of SOLIDS){
+      const c=id==='floor'?[.25,.31,.32]:id.startsWith('cover')?[.48,.31,.18]:[.24,.36,.39];
+      stream.append(min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),c);
+    }
+    // Original non-solid decorative bands and floor markings.
+    for(let z=-22;z<=6;z+=4){
+      stream.appendXYZRGB(-8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
+      stream.appendXYZRGB(8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
+      stream.appendXYZRGB(0,.012,z,1.4,.015,.045,.7,.51,.24);
+    }
+    for(let x=-7;x<=7;x+=2)stream.appendXYZRGB(x,3.9,-24.46,.65,.12,.03,.85,.59,.24);
+    this.staticMesh=this.renderer.mesh(stream.view());
+    this.targets=TARGETS.map(([x,y,z])=>{
+      stream.reset();
+      stream.appendXYZRGB(x,y+.7,z,.7,1.4,.7,.55,.23,.09);
+      stream.appendXYZRGB(x,y+1.6,z,.48,.4,.48,.9,.57,.18);
+      stream.appendXYZRGB(x,y+1.1,z+.356,.39,.10,.012,.12,.85,.78);
+      return this.renderer.mesh(stream.view());
+    });
+    this.options={fog:.009,fov:1.15,resolution:1};this.disposed=false;
+  }
+  draw(world){
+    if(this.disposed)return;
+    this.options.fov=world.view.fov;
+    this.renderer.begin(world.origin,world.aim.orientation,this.options);
+    this.renderer.draw(this.staticMesh);
+    // Combat3D sorts actor IDs; target order is stable by id.
+    for(let i=0;i<this.targets.length;i++)if(world.state.actors[i+1].health>0)this.renderer.draw(this.targets[i]);
+  }
+  dispose(){if(!this.disposed){this.disposed=true;this.renderer.dispose();}}
+}
+export class FrameSamples{
+  constructor(capacity=240){if(!Number.isSafeInteger(capacity)||capacity<1||capacity>4096)throw new RangeError('capacity');this.data=new Float64Array(capacity);this.count=0;this.next=0;}
+  add(ms){if(!Number.isFinite(ms)||ms<0)return;this.data[this.next]=ms;this.next=(this.next+1)%this.data.length;this.count=Math.min(this.count+1,this.data.length);}
+  clear(){this.count=0;this.next=0;}
+  // Allocate only on explicitly throttled diagnostic reads, never per sample.
+  p95(){if(!this.count)return 0;const s=this.data.slice(0,this.count).sort();return s[Math.ceil(.95*s.length)-1];}
+}

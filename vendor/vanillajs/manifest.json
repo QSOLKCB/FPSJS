@@ -1,0 +1,159 @@
+{
+  "release": "v3.5.0",
+  "commit": "9d95d74b355ec17add32db0b55f0f71130f9c004",
+  "roots": [
+    "character",
+    "collision",
+    "combat3d",
+    "input",
+    "math",
+    "navigation",
+    "projectiles",
+    "render-packing",
+    "render-webgl",
+    "time",
+    "weapon-feel",
+    "weapons"
+  ],
+  "modules": {
+    "character": {
+      "entry": "modules/character/index.js",
+      "depends": [
+        "math",
+        "collision"
+      ]
+    },
+    "collision": {
+      "entry": "modules/collision/index.js",
+      "depends": [
+        "math"
+      ]
+    },
+    "combat3d": {
+      "entry": "modules/combat3d/index.js",
+      "depends": [
+        "collision",
+        "projectiles",
+        "weapons"
+      ]
+    },
+    "input": {
+      "entry": "modules/input/index.js",
+      "depends": [
+        "math"
+      ]
+    },
+    "math": {
+      "entry": "modules/math/index.js",
+      "depends": []
+    },
+    "navigation": {
+      "entry": "modules/navigation/index.js",
+      "depends": []
+    },
+    "projectiles": {
+      "entry": "modules/projectiles/index.js",
+      "depends": [
+        "math",
+        "collision"
+      ]
+    },
+    "render-packing": {
+      "entry": "modules/render-packing/index.js",
+      "depends": []
+    },
+    "render-webgl": {
+      "entry": "modules/render-webgl/index.js",
+      "depends": [
+        "math"
+      ]
+    },
+    "time": {
+      "entry": "modules/time/index.js",
+      "depends": []
+    },
+    "weapon-feel": {
+      "entry": "modules/weapon-feel/index.js",
+      "depends": [
+        "combat3d",
+        "math"
+      ]
+    },
+    "weapons": {
+      "entry": "modules/weapons/index.js",
+      "depends": []
+    }
+  },
+  "files": [
+    {
+      "path": "modules/character/index.js",
+      "upstreamBlob": "79bb115fc36c1e06af20f79406a7088882a13efd",
+      "sha256": "19cd1846a626d306f291aa3aaffa6ec6fbc2159e3cb4386f68ad2dc814aa1fc8"
+    },
+    {
+      "path": "modules/collision/index.js",
+      "upstreamBlob": "60975e1e1d5914f0610de2e3ed3cbb241ce7f571",
+      "sha256": "99c0f4bc106d4162fc5bea057a7108d7cf52526279b2a8ad4e4f27c1f0e6f5c1"
+    },
+    {
+      "path": "modules/combat3d/index.js",
+      "upstreamBlob": "13fa418dad938fd189aef9a70dcf68f26fc7086b",
+      "sha256": "635ab98c2d654330c0d329c2f2cdbbab57ffde0b027d38cf554ccc10d1dc1c50"
+    },
+    {
+      "path": "modules/input/index.js",
+      "upstreamBlob": "86ace0c541434c01a1ede954a8a2e67ad77f5a6f",
+      "sha256": "e157c0eaee89ea240fa0abe43ca24d02620c917f3188f75dcc4d765392eca025"
+    },
+    {
+      "path": "modules/math/index.js",
+      "upstreamBlob": "45e5fc4d6c6daa472a89fa59c80e6fd70b2c1455",
+      "sha256": "4f4ebf0786b97342c11004b8830a535890b16693458a0436edb1fc581a411da7"
+    },
+    {
+      "path": "modules/navigation/index.js",
+      "upstreamBlob": "a1eb1814db836b6a8c841d2d41552232e23fdf78",
+      "sha256": "d565333fcc9ffa024ba261697f520fd34ef95ecb7e31d9d614b4dd9ec3f4a5ed"
+    },
+    {
+      "path": "modules/projectiles/index.js",
+      "upstreamBlob": "7e54b12237e09472dfe3b03464cae833bcea818a",
+      "sha256": "9d1c045345593b9babebeb89999d99205a148361166c744d9f17c46ef2f0a0c1"
+    },
+    {
+      "path": "modules/render-packing/index.js",
+      "upstreamBlob": "7d00bf28320632cf9224b24e19e54cc49f12c164",
+      "sha256": "c42239a5be626feb53f11243dddaa034821daaa7ca667741495420dca8558733"
+    },
+    {
+      "path": "modules/render-webgl/index.js",
+      "upstreamBlob": "2403972b13838359c1e2ab50a9bce7749eae149c",
+      "sha256": "b23b2c427d3bf8b29c991e3cf676bcda13bdffa9dae88bbb9f0f4594088aba2d"
+    },
+    {
+      "path": "modules/time/index.js",
+      "upstreamBlob": "60c1532aaaac36beceb3e81f1a935c59478976b2",
+      "sha256": "de94c0bc04e6a269504c5742455ce114f824c2c0d9d59a2fd94555df5d9bb4a2"
+    },
+    {
+      "path": "modules/weapon-feel/index.js",
+      "upstreamBlob": "5b6cc5b09f3a7a25eb670e15777c1077fb513acc",
+      "sha256": "a0adcd145fe35ce085d4fba4e83e5e57c10de8d5bc6287f53e7c2d49afcbfb9f"
+    },
+    {
+      "path": "modules/weapons/index.js",
+      "upstreamBlob": "3ee3209189238797b9581c33d5f4db995216d3c4",
+      "sha256": "13dc690282c0f14518d1c0bcc1130d1aabe383bad1354de228c7cea36f206839"
+    },
+    {
+      "path": "LICENSE",
+      "upstreamBlob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "NOTICE",
+      "upstreamBlob": "ced2dc6add646224f2ba4b353963dc24476aa02a",
+      "sha256": "3e00b198d9b7e8cf9aba1b6095caf815dd276bd7cff6c3e517927bf690c2c302"
+    }
+  ]
+}

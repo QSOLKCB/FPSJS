@@ -1,0 +1,34 @@
+name: FPSJS verification
+on:
+  pull_request:
+  push:
+    branches: [main, fpsjs/founding-charter]
+permissions:
+  contents: read
+jobs:
+  verify:
+    # Playwright 1.56 supports Ubuntu 24.04; latest can move to unsupported images.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/*.test.js
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - run: python scripts/package_site.py "$RUNNER_TEMP/fpsjs-site"
+      - run: python -m pip install playwright==1.56.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/browser_smoke.py --site "$RUNNER_TEMP/fpsjs-site" --out "$RUNNER_TEMP/fpsjs-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fpsjs-browser-evidence
+          path: ${{ runner.temp }}/fpsjs-evidence
+          if-no-files-found: ignore
