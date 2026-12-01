@@ -11,6 +11,11 @@
       "entry": "modules/proving-ground/render.js",
       "environment": "browser-webgl1",
       "status": "experimental"
+    },
+    "proving-ground-clock": {
+      "entry": "modules/proving-ground/clock.js",
+      "environment": "pure-js",
+      "status": "experimental"
     }
   },
   "vendor": "vendor/vanillajs/manifest.json"

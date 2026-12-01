@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import {ProvingGround,NEUTRAL,REPLAY_FORMAT,PIN,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
 import {GroundView,FrameSamples} from '../../modules/proving-ground/render.js';
-import {FixedClock} from '../../vendor/vanillajs/modules/time/index.js';
+import {GroundClock} from '../../modules/proving-ground/clock.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
-const clock=new FixedClock({step:1/60,maxFrame:.1,maxSteps:5}),samples=new FrameSamples();
-let world=new ProvingGround(),events=[],view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0;
+const clock=new GroundClock(),samples=new FrameSamples();
+let world=new ProvingGround(),events=[],view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0,replayGeneration=0;
 const keys=new Set(),edges=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
 const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const hud=new Map();
@@ -24,12 +24,13 @@ function pause(message='Paused. Choose a mode to resume.',release=true){
   if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
   overlay.hidden=false;status.textContent=message;$('heading').textContent=world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';updateHUD();
 }
+function ready(){return !disposed&&!contextLost&&!!view&&!world.complete;}
 function begin(kind){
-  if(disposed||contextLost||!view||world.complete)return;
-  clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);
+  if(!ready())return false;
+  generation++;clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);return true;
 }
 $('start').onclick=()=>{
-  if(pending||running||world.complete||disposed||contextLost)return;
+  if(pending||running||!ready())return;
   if(!canvas.requestPointerLock){status.textContent='Pointer Lock unavailable; choose play without capture.';return;}
   pending=true;status.textContent='Requesting capture…';const token=++generation;
   setTimeout(()=>{if(token===generation&&pending)pause('Capture unavailable; request timed out. Choose play without capture.');},3000);
@@ -37,7 +38,10 @@ $('start').onclick=()=>{
 };
 $('fallback').onclick=()=>{if(pending||running||world.complete)return;begin('fallback');};
 document.addEventListener('pointerlockchange',()=>{
-  if(document.pointerLockElement===canvas){if(pending)begin('locked');else if(!running||mode!=='locked')document.exitPointerLock();}
+  if(document.pointerLockElement===canvas){
+    if(pending){if(!begin('locked')){pause('Renderer unavailable. Cannot start.');}}
+    else if(!running||mode!=='locked')document.exitPointerLock();
+  }
   else if(running&&mode==='locked'||pending)pause('Mouse released. Resume deliberately.',false);
 });
 document.addEventListener('pointerlockerror',()=>{if(pending)pause('Capture denied. Choose play without capture.');});
@@ -76,8 +80,8 @@ function frame(now){
 }
 $('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();events=[];samples.clear();hud.clear();$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();};
 $('save').onclick=()=>{const blob=new Blob([JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events,result:world.snapshot()})],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-$('load').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;const token=generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const result=verifyReplay(await file.text());if(token===generation)status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(token===generation)status.textContent='Rejected: '+err.message;}};
+$('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;});
-canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);contextLost=false;view.draw(world);status.textContent='WebGL restored. Resume deliberately.';}catch(e){status.textContent=e.message;}});
+canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent='WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}});
 window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();}});
-try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){status.textContent=e.message;}
+try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){view?.dispose();view=null;status.textContent=e.message;}

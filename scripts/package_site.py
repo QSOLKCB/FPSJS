@@ -2,26 +2,37 @@
 """Copy an explicit static-runtime allowlist into a fresh directory."""
 import shutil
 import sys
+import json
 from pathlib import Path
 from verify_vendor import verify
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE")
-DIRS = ("demos/proving-ground", "modules/proving-ground", "vendor/vanillajs")
+FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
+         "demos/proving-ground/index.html", "demos/proving-ground/app.js",
+         "modules/proving-ground/index.js", "modules/proving-ground/render.js",
+         "modules/proving-ground/clock.js")
 
 
-def package(destination):
-    verify()
+def package(destination, root=ROOT):
+    root = Path(root).resolve()
+    vendor = root / "vendor" / "vanillajs"
+    verify(vendor)
+    manifest = json.loads((vendor / "manifest.json").read_text(encoding="utf-8"))
+    paths = (*FILES, "vendor/vanillajs/manifest.json",
+             *("vendor/vanillajs/" + row["path"] for row in manifest["files"]))
     destination = Path(destination).resolve()
-    if ROOT == destination or ROOT in destination.parents or destination.exists():
+    if root == destination or root in destination.parents or destination.exists():
         raise ValueError("destination must be new and outside the checkout")
+    for name in paths:
+        source = root / name
+        if not source.is_file() or source.is_symlink() or any(
+                parent.is_symlink() for parent in source.parents if parent != root):
+            raise ValueError(f"invalid runtime path: {name}")
     destination.mkdir(parents=True)
-    for name in FILES:
-        shutil.copyfile(ROOT / name, destination / name)
-    for name in DIRS:
+    for name in paths:
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(ROOT / name, target)
+        shutil.copyfile(root / name, target)
     verify(destination / "vendor" / "vanillajs")
     print(f"Packaged {destination}")
 

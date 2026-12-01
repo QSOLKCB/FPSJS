@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ProvingGround,NEUTRAL,PIN,REPLAY_FORMAT,verifyReplay,validateCommand} from '../modules/proving-ground/index.js';
 import {FrameSamples} from '../modules/proving-ground/render.js';
-import {FixedClock} from '../vendor/vanillajs/modules/time/index.js';
+import {GroundClock} from '../modules/proving-ground/clock.js';
 const cmd=(fields={})=>Object.assign([...NEUTRAL],fields);
 const run=(world,n,c=NEUTRAL)=>{for(let i=0;i<n;i++)world.step(c);};
 test('real Combat3D target hits, finite magazine and reload',()=>{
@@ -47,7 +47,7 @@ test('frame metrics are bounded and presentation reads do not change gameplay',(
   assert.deepEqual(w.snapshot(),before);s.clear();assert.equal(s.p95(),0);
 });
 test('fixed clock freezes ticks while paused and drops bounded catch-up debt',()=>{
-  const c=new FixedClock({step:1/60,maxFrame:.1,maxSteps:5});let ticks=0;
+  const c=new GroundClock();let ticks=0;
   c.advance(1,()=>ticks++);assert.equal(ticks,5);
   c.setPaused(true);c.advance(1,()=>ticks++);assert.equal(ticks,5);
 });
@@ -59,4 +59,29 @@ test('clear all targets using real canonical aim and finite shots',()=>{
   }
   assert.equal(w.remaining,0);assert.equal(w.shots,6);assert.equal(w.hits,6);
   assert.equal(w.step(),false);
+});
+
+test('replay ignores nested object member ordering, but not array order or extra keys',()=>{
+  const w=new ProvingGround();w.step();
+  const reverse=value=>Array.isArray(value)?value.map(reverse):value&&typeof value==='object'?
+    Object.fromEntries(Object.entries(value).reverse().map(([k,v])=>[k,reverse(v)])):value;
+  const tape={format:REPLAY_FORMAT,pin:PIN,events:[NEUTRAL],result:w.snapshot()};
+  assert.deepEqual(verifyReplay(JSON.stringify(reverse(tape))),w.snapshot());
+  tape.result.combat.actors.reverse();
+  assert.throws(()=>verifyReplay(JSON.stringify(tape)),/mismatch/);
+  tape.result=w.snapshot();tape.result.extra=0;
+  assert.throws(()=>verifyReplay(JSON.stringify(tape)),/mismatch/);
+});
+test('near-whole capped debt cannot be paid by a zero-duration frame',()=>{
+  for(const elapsed of [.1,((1000/6+100)-1000/6)/1000,.1-1e-13]){
+    const c=new GroundClock();let ticks=0;
+    const result=c.advance(elapsed,()=>ticks++);
+    assert.equal(ticks,5);assert.ok(Math.abs(result.dropped-1/60)<1e-12);
+    assert.ok(result.alpha<1e-9);assert.equal(c.advance(0,()=>ticks++).steps,0);
+    assert.equal(ticks,5);
+  }
+  const c=new GroundClock();let ticks=0;
+  c.advance(.09,()=>ticks++);assert.equal(ticks,5);
+  assert.equal(c.advance(0,()=>ticks++).steps,0);
+  c.advance(.01,()=>ticks++);assert.equal(ticks,6);
 });

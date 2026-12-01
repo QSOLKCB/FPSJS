@@ -65,12 +65,22 @@ export class ProvingGround{
 }
 export const REPLAY_FORMAT='fpsjs.proving-ground.v1';
 export const MAX_EVENTS=MAX_TICKS*2+1, MAX_REPLAY_BYTES=12*1024*1024;
+// Compare JSON values, not object member insertion order. Recursion follows
+// the bounded trusted snapshot, not the shape/depth of untrusted input.
+function sameJSON(expected,actual){
+  if(expected===actual)return true;
+  if(expected===null||actual===null||typeof expected!=='object'||typeof actual!=='object')return false;
+  if(Array.isArray(expected)!==Array.isArray(actual))return false;
+  if(Array.isArray(expected)&&expected.length!==actual.length)return false;
+  const keys=Object.keys(expected);
+  return keys.length===Object.keys(actual).length&&keys.every(k=>Object.hasOwn(actual,k)&&sameJSON(expected[k],actual[k]));
+}
 export function verifyReplay(source){
   if(typeof source!=='string'||source.length>MAX_REPLAY_BYTES||new TextEncoder().encode(source).length>MAX_REPLAY_BYTES)throw new RangeError('replay size');
   const tape=JSON.parse(source);
-  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).sort().join(',')!=='events,format,pin,result'||tape.format!==REPLAY_FORMAT||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
+  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||tape.format!==REPLAY_FORMAT||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
   const world=new ProvingGround();let cancelled=false;
   for(const e of tape.events){if(e===null){if(cancelled)throw new TypeError('duplicate cancellation');world.cancel();cancelled=true;}else{if(!world.step(e))throw new RangeError('ticks after completion');cancelled=false;}}
-  const actual=world.snapshot();if(JSON.stringify(actual)!==JSON.stringify(tape.result))throw new Error('replay result mismatch');
+  const actual=world.snapshot();if(!sameJSON(actual,tape.result))throw new Error('replay result mismatch');
   return actual;
 }
