@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+// Development-only browser fixture; not part of the deployed game.
+import {ProvingGround,NEUTRAL,verifyReplay} from '../modules/proving-ground/index.js';
+import {ReplayLog} from '../modules/proving-ground/replay-log.js';
+import {GroundView} from '../modules/proving-ground/render.js';
+
+export function fillCommand(c,i){
+  c[0]=i%240<80?1:i%240<160?-1:0;
+  c[1]=i%180<60?-1:i%180<120?1:0;
+  c[2]=i%2?.013:-.011;c[3]=i%2?.0007:-.0006;
+  c[4]=+(i%97===0);c[5]=+(i%53<12);c[6]=+(i%29<5);
+  c[7]=+(i%31===0);c[8]=+(i%181===0);c[9]=+(i%67<13);
+  if(i<60){c.fill(0);c[7]=+(i===2||i===24);c[8]=+(i===48);}
+  return c;
+}
+export function validateTrial({mode,frames,warmup}){
+  if(!['simulation','render'].includes(mode)||!Number.isSafeInteger(frames)||frames<30||frames>1200||
+    !Number.isSafeInteger(warmup)||warmup<0||warmup>120||frames+warmup>1200)
+    throw new RangeError('invalid trial bounds');
+}
+
+export async function runTrial(config){
+  validateTrial(config);
+  const {mode,frames,warmup,trace=false}=config;
+  if(document.hidden)throw Error('hidden benchmark page');
+  const canvas=document.createElement('canvas');
+  canvas.style.cssText='display:block;width:960px;height:540px';
+  document.body.replaceChildren(canvas);
+  const view=new GroundView(canvas),world=new ProvingGround(),tape=new ReplayLog(world),cmd=[...NEUTRAL];
+  let contextLost=false;
+  const lost=e=>{e.preventDefault();contextLost=true;};
+  canvas.addEventListener('webglcontextlost',lost);
+  const gl=canvas.getContext('webgl'),ext=gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu={renderer:gl.getParameter(gl.RENDERER),vendor:gl.getParameter(gl.VENDOR),
+    unmaskedRenderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,
+    unmaskedVendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):null,
+    version:gl.getParameter(gl.VERSION)};
+  const intervals=new Float64Array(frames),work=new Float64Array(frames);
+  let draws=0,raf=0,timer=0,visibilityChanged=false,previous=null;
+  const visibility=()=>{visibilityChanged=true;};
+  document.addEventListener('visibilitychange',visibility);
+  const tick=i=>{
+    if(contextLost||gl.isContextLost()||visibilityChanged||document.hidden)throw Error('invalid page lifecycle during trial');
+    if(!tape.step(fillCommand(cmd,i)))throw Error('fixture ended early');
+    if(i%113===112)tape.cancel();
+    if(mode==='render'){view.draw(world);draws++;}
+  };
+  try{
+    // Same number of deterministic warm-up ticks in both modes. Prime the
+    // measured RAF interval with a separate callback, not a synthetic time.
+    await new Promise((ok,fail)=>{
+      let i=0;
+      timer=setTimeout(()=>fail(Error('trial watchdog expired')),Math.max(30000,(frames+warmup)*150));
+      const frame=now=>{
+        try{
+          if(i<warmup){tick(i++);raf=requestAnimationFrame(frame);return;}
+          if(previous===null){previous=now;if(trace)performance.mark('fpsjs.perf.begin');raf=requestAnimationFrame(frame);return;}
+          const k=i-warmup,start=performance.now();
+          intervals[k]=now-previous;previous=now;
+          tick(i++);work[k]=performance.now()-start;
+          if(k+1===frames){if(trace)performance.mark('fpsjs.perf.end');ok();}
+          else raf=requestAnimationFrame(frame);
+        }catch(e){fail(e);}
+      };
+      raf=requestAnimationFrame(frame);
+    });
+    if(world.tick!==frames+warmup||contextLost||gl.isContextLost()||visibilityChanged||document.hidden)
+      throw Error('trial incomplete');
+    // Export/verification are outside the measured callback window.
+    const replay=tape.serialize();
+    verifyReplay(replay);
+    return {mode,frames,warmup,draws,ticks:world.tick,gpu,canvas:{width:canvas.width,height:canvas.height,
+      cssWidth:canvas.clientWidth,cssHeight:canvas.clientHeight,dpr:devicePixelRatio},
+      intervals:Array.from(intervals),callbackWork:Array.from(work),replay};
+  }finally{
+    clearTimeout(timer);cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',visibility);
+    canvas.removeEventListener('webglcontextlost',lost);view.dispose();
+  }
+}
