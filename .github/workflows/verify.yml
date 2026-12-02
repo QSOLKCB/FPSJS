@@ -14,9 +14,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
         env:
           GIT_DEFAULT_HASH: sha256
+      # checkout@v4 treats explicit 64-character SHA-256 refs as branch names.
+      # The default checkout fetches the PR merge and its parents; detach at
+      # the event's immutable head before executing any repository code.
+      - name: Select exact evidence commit
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git cat-file -e "$EXPECTED_HEAD^{commit}"
+          git checkout --detach "$EXPECTED_HEAD"
+          test "$(git rev-parse HEAD^{commit})" = "$EXPECTED_HEAD"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
