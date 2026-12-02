@@ -96,7 +96,7 @@ def run(args):
     out.mkdir(parents=True, exist_ok=False)
     # Load local helpers only after provenance admission.
     from package_site import package
-    from perf_metrics import frame_distribution, distribution, renderer_class
+    from perf_metrics import frame_distribution, distribution, renderer_class, workload_events, require_trace_prefix
     from playwright.sync_api import sync_playwright
     site = out / "site"
     package(site)
@@ -144,6 +144,7 @@ def run(args):
                             raise ValueError("unexpected workload count")
                         if len(result["intervals"]) != frames or len(result["callbackWork"]) != frames:
                             raise ValueError("unexpected sample count")
+                        workload_events(result["replay"], frames + args.warmup)
                         classification = renderer_class(result["gpu"])
                         if args.renderer == "swiftshader":
                             if "swiftshader" not in (result["gpu"].get("unmaskedRenderer") or "").lower():
@@ -175,8 +176,41 @@ def run(args):
                         raise ValueError("renderer changed during trace")
                     # Trace uses a shorter workload if requested; compare event
                     # prefix and independently verified replay, not final hash.
-                    if json.loads(traced["replay"])["events"] != json.loads(reference)["events"][:len(json.loads(traced["replay"])["events"])]:
-                        raise ValueError("trace workload prefix mismatch")
+                    require_trace_prefix(reference, traced["replay"], args.frames + args.warmup,
+                                         args.trace_frames + args.warmup)
+                    # Fault injection after all observations, on fresh pages.
+                    # Neither negative control contributes timing or GC samples.
+                    for fault, expected in (("framebuffer", "WebGL error after submissions"),
+                                            ("replay", "replay does not match measured world")):
+                        page.goto(origin + "/perf.html")
+                        verdict = page.evaluate("""async fault => {
+                            const {runTrial}=await import('/scripts/perf-workload.mjs');
+                            const {GroundView}=await import('/modules/proving-ground/render.js');
+                            const {ReplayLog}=await import('/modules/proving-ground/replay-log.js');
+                            const {ProvingGround}=await import('/modules/proving-ground/index.js');
+                            const draw=GroundView.prototype.draw,serialize=ReplayLog.prototype.serialize;
+                            let gl,fb;
+                            try {
+                                if(fault==='framebuffer'){
+                                    GroundView.prototype.draw=function(world){
+                                        if(!fb){gl=this.canvas.getContext('webgl');fb=gl.createFramebuffer();}
+                                        gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+                                        return draw.call(this,world);
+                                    };
+                                }else{
+                                    const empty=new ReplayLog(new ProvingGround()).serialize();
+                                    ReplayLog.prototype.serialize=()=>empty;
+                                }
+                                await runTrial({mode:'render',frames:30,warmup:0});
+                                return 'unexpected success';
+                            } catch(e){return e.message;}
+                            finally {
+                                GroundView.prototype.draw=draw;ReplayLog.prototype.serialize=serialize;
+                                if(fb){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);}
+                            }
+                        }""", fault)
+                        if not verdict.startswith(expected):
+                            raise ValueError(f"negative control {fault}: {verdict}")
                     if errors or external:
                         raise ValueError(f"browser errors={errors}; external requests={external}")
                     browser_version = browser.version
@@ -199,6 +233,7 @@ def run(args):
               "packageSHA256": manifest, "frames": args.frames, "warmup": args.warmup,
               "pairs": args.pairs, "untracedTrials": rows,
               "tracedTrial": traced, "gc": gc, "replayParity": True,
+              "negativeControls": {"rejectedFramebuffer": True, "rejectedWrongReplay": True},
               "limitations": ["one deterministic simulation tick per RAF; not the live fixed-clock scheduler or full HUD",
                               "A/B isolates rendering work; not an across-release speed comparison",
                               "RAF is delivery cadence, callback duration is wall time including command submission, not GPU completion",

@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from perf_metrics import distribution, frame_distribution, renderer_class, gc_summary
+from perf_metrics import distribution, frame_distribution, renderer_class, gc_summary, require_trace_prefix
+import json
 
 
 def marker(name, ts, pid=1, tid=2):
@@ -29,7 +30,9 @@ class PerfMetricsTest(unittest.TestCase):
     def test_renderer_classification(self):
         for value, expected in (("ANGLE (NVIDIA, SwiftShader)", "software"),
                                 ("ANGLE (NVIDIA RTX 5060 Ti)", "hardware-reported"),
-                                ("llvmpipe", "software"), (None, "unknown"),
+                                ("llvmpipe", "software"),
+                                ("ANGLE (Intel Corporation, SWR (LLVM 12.0.0, 256 bits), OpenGL 3.3)", "software"),
+                                ("Intel OpenSWR", "software"), (None, "unknown"),
                                 ("WebKit WebGL", "unknown")):
             self.assertEqual(renderer_class({"unmaskedRenderer": value}), expected)
 
@@ -46,3 +49,34 @@ class PerfMetricsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gc_summary(bad)
         self.assertEqual(gc_summary(events[:2])["observedUnionMs"], 0)
+
+    def test_invalid_marker_thread_ids(self):
+        for value in (None, 0, -1, True, 7.0, "7"):
+            for field in ("pid", "tid"):
+                for which in (0, 1):
+                    events = [marker("fpsjs.perf.begin", 1000), marker("fpsjs.perf.end", 2000)]
+                    events[which][field] = value
+                    with self.assertRaisesRegex(ValueError, "invalid trace window"):
+                        gc_summary(events)
+        for field in ("pid", "tid"):
+            events = [marker("fpsjs.perf.begin", 1000), marker("fpsjs.perf.end", 2000)]
+            del events[0][field]
+            with self.assertRaisesRegex(ValueError, "invalid trace window"):
+                gc_summary(events)
+        events = [marker("fpsjs.perf.begin", 1000), marker("fpsjs.perf.end", 2000),
+                  gc("MinorGC", 1200, 500, tid=True), gc("MinorGC", 1200, 500, tid=None)]
+        self.assertEqual(gc_summary(events)["observedUnionMs"], 0)
+
+    def test_trace_prefix_requires_boundary_cancellation(self):
+        command = [0] * 10
+        def tape(events):
+            return json.dumps({"events": events})
+        reference = tape([command] * 113 + [None] + [command] * 7)
+        require_trace_prefix(reference, tape([command] * 112), 120, 112)
+        require_trace_prefix(reference, tape([command] * 113 + [None]), 120, 113)
+        with self.assertRaisesRegex(ValueError, "event count"):
+            require_trace_prefix(reference, tape([command] * 113), 120, 113)
+        with self.assertRaisesRegex(ValueError, "cancellation missing"):
+            require_trace_prefix(reference, tape([command] * 114), 120, 113)
+        with self.assertRaisesRegex(ValueError, "prefix mismatch"):
+            require_trace_prefix(reference, tape([[1] + [0] * 9] + [command] * 112 + [None]), 120, 113)

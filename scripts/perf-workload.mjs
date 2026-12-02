@@ -45,7 +45,12 @@ export async function runTrial(config){
     if(i%113===112)tape.cancel();
     if(mode==='render'){view.draw(world);draws++;}
   };
+  function requireNoGLError(stage){
+    const error=gl.getError();
+    if(error!==gl.NO_ERROR)throw Error('WebGL error '+stage+': 0x'+error.toString(16));
+  }
   try{
+    requireNoGLError('after setup');
     // Same number of deterministic warm-up ticks in both modes. Prime the
     // measured RAF interval with a separate callback, not a synthetic time.
     await new Promise((ok,fail)=>{
@@ -66,9 +71,14 @@ export async function runTrial(config){
     });
     if(world.tick!==frames+warmup||contextLost||gl.isContextLost()||visibilityChanged||document.hidden)
       throw Error('trial incomplete');
-    // Export/verification are outside the measured callback window.
+    // Validate submissions without a GPU completion wait; all checks are
+    // outside the measured callbacks. Any pending GL error rejects the trial.
+    requireNoGLError('after submissions');
+    const measured=JSON.stringify(world.snapshot());
     const replay=tape.serialize();
-    verifyReplay(replay);
+    const verified=verifyReplay(replay);
+    if(verified.tick!==frames+warmup||JSON.stringify(verified)!==measured)
+      throw Error('replay does not match measured world');
     return {mode,frames,warmup,draws,ticks:world.tick,gpu,canvas:{width:canvas.width,height:canvas.height,
       cssWidth:canvas.clientWidth,cssHeight:canvas.clientHeight,dpr:devicePixelRatio},
       intervals:Array.from(intervals),callbackWork:Array.from(work),replay};
