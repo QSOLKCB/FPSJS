@@ -12,8 +12,20 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
         env:
           GIT_DEFAULT_HASH: sha256
+      # checkout@v4 treats explicit 64-character SHA-256 refs as branch names.
+      # The default checkout fetches the PR merge and its parents; detach at
+      # the event's immutable head before executing any repository code.
+      - name: Select exact evidence commit
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git cat-file -e "$EXPECTED_HEAD^{commit}"
+          git checkout --detach "$EXPECTED_HEAD"
+          test "$(git rev-parse HEAD^{commit})" = "$EXPECTED_HEAD"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -23,6 +35,29 @@ jobs:
       - run: node --test tests/*.test.js
       - run: python -m unittest discover -s tests -p 'test_*.py'
       - run: python scripts/package_site.py "$RUNNER_TEMP/fpsjs-site"
+      - name: Reject missing profiling helper before module loading
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/fpsjs-dirty.XXXXXX")
+          mv scripts/profile-sites.mjs "$scratch/helper.mjs"
+          trap 'mv "$scratch/helper.mjs" scripts/profile-sites.mjs; rm -rf "$scratch"' EXIT
+          if node scripts/profile_gc.mjs "$scratch/out" >"$scratch/log" 2>&1; then
+            echo "dirty checkout unexpectedly accepted"; exit 1
+          fi
+          grep -F "dirty checkout" "$scratch/log"
+          test ! -e "$scratch/out"
+      - name: Profile exact head with encoded in-checkout staging path
+        env:
+          FPSJS_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          staging=$(mktemp -d "$PWD/Profile Runs.XXXXXX")
+          trap 'rmdir "$staging"' EXIT
+          TMPDIR="$staging" node scripts/profile_gc.mjs "$RUNNER_TEMP/fpsjs-gc-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fpsjs-gc-evidence
+          path: ${{ runner.temp }}/fpsjs-gc-evidence
+          if-no-files-found: ignore
       - run: python -m pip install playwright==1.56.0
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/browser_smoke.py --site "$RUNNER_TEMP/fpsjs-site" --out "$RUNNER_TEMP/fpsjs-evidence"

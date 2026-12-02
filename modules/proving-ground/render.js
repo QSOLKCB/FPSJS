@@ -40,9 +40,23 @@ export class GroundView{
   dispose(){if(!this.disposed){this.disposed=true;this.renderer.dispose();}}
 }
 export class FrameSamples{
-  constructor(capacity=240){if(!Number.isSafeInteger(capacity)||capacity<1||capacity>4096)throw new RangeError('capacity');this.data=new Float64Array(capacity);this.count=0;this.next=0;}
+  constructor(capacity=240){if(!Number.isSafeInteger(capacity)||capacity<1||capacity>4096)throw new RangeError('capacity');this.data=new Float64Array(capacity);this.scratch=new Float64Array(capacity);this.count=0;this.next=0;}
   add(ms){if(!Number.isFinite(ms)||ms<0)return;this.data[this.next]=ms;this.next=(this.next+1)%this.data.length;this.count=Math.min(this.count+1,this.data.length);}
   clear(){this.count=0;this.next=0;}
-  // Allocate only on explicitly throttled diagnostic reads, never per sample.
-  p95(){if(!this.count)return 0;const s=this.data.slice(0,this.count).sort();return s[Math.ceil(.95*s.length)-1];}
+  // Sort a retained scratch buffer, never mutate the live ring. A short
+  // typed view is needed only before the ring fills.
+  p95(){if(!this.count)return 0;for(let i=0;i<this.count;i++)this.scratch[i]=this.data[i];
+    const s=this.count===this.data.length?this.scratch:this.scratch.subarray(0,this.count);
+    s.sort();return s[Math.ceil(.95*s.length)-1];}
+}
+
+// One-decimal numeric display key. At a rounded half, recover the
+// product rounding error (8*x and 2*x are exact). For enormous values
+// use the original number; real RAF intervals are far smaller.
+export function frameDisplayKey(ms){
+  const scaled=ms*10;
+  if(scaled>=2**48)return ms;
+  let tenths=Math.round(scaled);
+  if(scaled%1===.5&&scaled-ms*8>ms*2)tenths--;
+  return tenths/10;
 }

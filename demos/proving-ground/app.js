@@ -1,31 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
-import {ProvingGround,NEUTRAL,REPLAY_FORMAT,PIN,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
-import {GroundView,FrameSamples} from '../../modules/proving-ground/render.js';
+import {ProvingGround,NEUTRAL,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
+import {GroundView,FrameSamples,frameDisplayKey} from '../../modules/proving-ground/render.js';
 import {GroundClock} from '../../modules/proving-ground/clock.js';
+import {ReplayLog} from '../../modules/proving-ground/replay-log.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
 const clock=new GroundClock(),samples=new FrameSamples();
-let world=new ProvingGround(),events=[],view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0,replayGeneration=0;
+let world=new ProvingGround(),tape=new ReplayLog(world),view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0,replayGeneration=0;
 const keys=new Set(),edges=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
 const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
-const hud=new Map();
-function write(id,value){if(hud.get(id)!==value){hud.set(id,value);$(id).textContent=value;}}
+const hudNodes={ammo:$('ammo'),targets:$('targets'),score:$('score'),clock:$('clock'),perf:$('perf')};
+const cross=$('cross'),gun=$('gun');
+const hud={ammo:-1,reserve:-1,reloading:null,targets:-1,shots:-1,hits:-1,sec:-1,hit:null,flash:null,ads:NaN,recoil:NaN,perf:null,perfKey:NaN};
+function invalidateHUD(){hud.ammo=hud.reserve=hud.targets=hud.shots=hud.hits=hud.sec=-1;
+  hud.reloading=hud.hit=hud.flash=hud.perf=null;hud.ads=hud.recoil=hud.perfKey=NaN;}
+function writePerf(value){if(hud.perf!==value){hud.perf=value;hudNodes.perf.textContent=value;}}
 function updateHUD(){
-  const timer=world.state.weapons[0].timers[0];
-  write('ammo',timer.reloadRemaining>0?'RELOADING':timer.ammo+' / '+timer.reserve);
-  write('targets','Targets: '+world.remaining);write('score','Hits: '+world.hits+' / Shots: '+world.shots);
-  const sec=Math.floor(world.tick/60);write('clock',String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'));
-  $('cross').classList.toggle('hit',world.view.hit>0);$('gun').classList.toggle('flash',world.view.flash>0);
-  $('gun').style.transform='translate('+(-world.view.ads*23)+'%, '+(world.view.recoil*70)+'%)';
+  const timer=world.state.weapons.find(w=>w.actor==='player').timers[0],reloading=timer.reloadRemaining>0;
+  if(hud.ammo!==timer.ammo||hud.reserve!==timer.reserve||hud.reloading!==reloading){
+    hud.ammo=timer.ammo;hud.reserve=timer.reserve;hud.reloading=reloading;
+    hudNodes.ammo.textContent=reloading?'RELOADING':timer.ammo+' / '+timer.reserve;
+  }
+  if(hud.targets!==world.remaining){hud.targets=world.remaining;hudNodes.targets.textContent='Targets: '+world.remaining;}
+  if(hud.hits!==world.hits||hud.shots!==world.shots){hud.hits=world.hits;hud.shots=world.shots;hudNodes.score.textContent='Hits: '+world.hits+' / Shots: '+world.shots;}
+  const sec=Math.floor(world.tick/60);
+  if(hud.sec!==sec){hud.sec=sec;hudNodes.clock.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');}
+  const hit=world.view.hit>0,flash=world.view.flash>0;
+  if(hud.hit!==hit){hud.hit=hit;cross.classList.toggle('hit',hit);}
+  if(hud.flash!==flash){hud.flash=flash;gun.classList.toggle('flash',flash);}
+  if(hud.ads!==world.view.ads||hud.recoil!==world.view.recoil){
+    hud.ads=world.view.ads;hud.recoil=world.view.recoil;gun.style.transform='translate('+(-hud.ads*23)+'%, '+(hud.recoil*70)+'%)';
+  }
 }
 function clearInput(){keys.clear();edges.clear();yaw=0;pitch=0;mouseFire=false;mouseADS=false;drag=false;fireEdge=false;}
-function cancel(){world.cancel();if(events.at(-1)!==null)events.push(null);}
 function pause(message='Paused. Choose a mode to resume.',release=true){
-  generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();if(was)cancel();
+  generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();
+  if(was&&!tape.faulted){try{tape.cancel();}catch(e){message='Runtime error: '+e.message;}}
   if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
-  overlay.hidden=false;syncReady();status.textContent=message;$('heading').textContent=world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';updateHUD();
+  overlay.hidden=false;syncReady();
+  status.textContent=tape.faulted?message+' Recording faulted; restart required.':message;
+  $('heading').textContent=tape.faulted?'RECORDING FAULT':world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';
+  if(!tape.faulted)updateHUD();
 }
-function ready(){return !disposed&&!contextLost&&!!view&&!world.complete;}
-function syncReady(){const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':view?'complete':'unavailable';}
+function ready(){return !disposed&&!contextLost&&!!view&&!world.complete&&!tape.faulted;}
+function syncReady(){const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;$('save').disabled=tape.faulted;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':tape.faulted?'faulted':view?'complete':'unavailable';}
 function begin(kind){
   if(!ready())return false;
   generation++;clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);return true;
@@ -58,15 +75,15 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('mousedown',e=>{if(!running)return;if(e.button===0){if(!mouseFire)fireEdge=true;mouseFire=true;}if(e.button===2){mouseADS=true;drag=true;}});
 window.addEventListener('mouseup',e=>{if(e.button===0)mouseFire=false;if(e.button===2){mouseADS=false;drag=false;}});
 window.addEventListener('mousemove',e=>{if(!running||!(mode==='locked'||drag))return;if(Number.isFinite(e.movementX)&&Number.isFinite(e.movementY)){yaw=Math.max(-1024,Math.min(1024,yaw-e.movementX*.002));pitch=Math.max(-1024,Math.min(1024,pitch-e.movementY*.002));}});
+const down=k=>keys.has(k)?1:0, take=k=>edges.has(k)?1:0;
+const limit=x=>Math.max(-Math.PI,Math.min(Math.PI,x));
 function tick(){
-  const down=k=>keys.has(k)?1:0, take=k=>edges.has(k)?1:0;
   cmd[0]=down('KeyD')-down('KeyA');cmd[1]=down('KeyS')-down('KeyW');
-  const limit=x=>Math.max(-Math.PI,Math.min(Math.PI,x));
   yaw+=(down('ArrowLeft')-down('ArrowRight'))*.025;pitch+=(down('ArrowUp')-down('ArrowDown'))*.025;
   cmd[2]=limit(yaw);cmd[3]=limit(pitch);yaw-=cmd[2];pitch-=cmd[3];
   cmd[4]=take('Space');cmd[5]=down('KeyC');cmd[6]=down('ShiftLeft')||down('ShiftRight');cmd[7]=take('KeyF')||Number(fireEdge);cmd[8]=take('KeyR');cmd[9]=down('KeyQ')||Number(mouseADS);
   edges.clear();fireEdge=false;
-  if(world.step(cmd))events.push(cmd.slice());
+  tape.step(cmd);
   if(world.complete)pause(world.remaining===0?'All training targets cleared. Save your replay or restart.':'Session tick limit reached.');
 }
 function frame(now){
@@ -75,14 +92,17 @@ function frame(now){
     const previousTick=world.tick;
     if(last!==null){const dt=now-last;samples.add(dt);clock.advance(dt/1000,tick);}last=running?now:null;
     view.draw(world);if(previousTick!==world.tick)updateHUD();
-    if(now-perfAt>=1000){perfAt=now;write('perf','RAF p95: '+samples.p95().toFixed(1)+' ms');}
+    if(now-perfAt>=1000){
+      perfAt=now;const ms=samples.p95(),key=frameDisplayKey(ms);
+      if(hud.perfKey!==key){hud.perfKey=key;writePerf('RAF p95: '+ms.toFixed(1)+' ms');}
+    }
     if(running)raf=requestAnimationFrame(frame);
   }catch(e){pause('Runtime error: '+e.message);}
 }
-$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();events=[];samples.clear();hud.clear();$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();syncReady();};
-$('save').onclick=()=>{const blob=new Blob([JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events,result:world.snapshot()})],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();tape=new ReplayLog(world);samples.clear();invalidateHUD();writePerf('Frame samples: 0');$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();syncReady();status.textContent='Fresh range. Choose a mode.';};
+$('save').onclick=()=>{let source;try{source=tape.serialize();}catch(e){status.textContent='Replay unavailable: '+e.message;syncReady();return;}const blob=new Blob([source],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;syncReady();});
-canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent='WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
+canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent=tape.faulted?'Recording faulted; restart required.':'WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
 window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();syncReady();}});
 try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){view?.dispose();view=null;status.textContent='Renderer initialization failed: '+e.message;console.error(e);}finally{syncReady();}

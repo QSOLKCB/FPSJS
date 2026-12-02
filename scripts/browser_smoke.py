@@ -143,7 +143,26 @@ def run(site, out):
                 page.locator("#load").set_input_files(str(held_replay))
                 page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
 
+                # A cancellation failure must disable play/export, and one restart
+                # must clear both the faulted tape and the old fault message.
+                page.get_by_role("button", name="Play without capture").click()
+                page.locator("#overlay").wait_for(state="hidden")
+                page.evaluate("""async () => {
+                    const {Combat3D}=await import('../../vendor/vanillajs/modules/combat3d/index.js');
+                    const original=Combat3D.prototype.cancelTriggers;
+                    try {
+                        Combat3D.prototype.cancelTriggers=function(){throw Error('injected cancellation failure');};
+                        window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));
+                    } finally {Combat3D.prototype.cancelTriggers=original;}
+                }""")
+                page.locator("#overlay").wait_for(state="visible")
+                assert "restart required" in page.locator("#status").inner_text()
+                assert page.get_by_role("button", name="Play without capture").is_disabled()
+                assert page.get_by_role("button", name="Save replay").is_disabled()
                 page.get_by_role("button", name="Restart").click()
+                assert page.locator("#status").inner_text() == "Fresh range. Choose a mode."
+                assert page.get_by_role("button", name="Play without capture").is_enabled()
+                assert page.get_by_role("button", name="Save replay").is_enabled()
                 assert page.locator("#score").inner_text() == "Hits: 0 / Shots: 0"
                 page.get_by_role("button", name="Play without capture").click()
                 page.locator("#overlay").wait_for(state="hidden")
@@ -200,7 +219,7 @@ def run(site, out):
                 (out / "report.json").write_text(json.dumps({
                     "browser": browser.version, "renderer": gpu,
                     "pointerLockConfirmed": capture, "fallbackHit": True, "replayVerified": True,
-                    "restart": True, "heldInputCancelled": True, "latestReplayWins": True,
+                    "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
                     "unavailableWebGLCaptureBlocked": True, "cleanup": counts,
                     "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")

@@ -24,27 +24,55 @@ const recipe={format:WEAPON_FEEL_FORMAT,version:1,seed:271828,profiles:[{
 // Cancellation is an explicit zero-tick event, not a synthetic simulation step.
 export const NEUTRAL=Object.freeze([0,0,0,0,0,0,0,0,0,0]);
 const valid=(v,i)=>Number.isFinite(v)&&(i<2?Number.isInteger(v)&&Math.abs(v)<=1:i<4?Math.abs(v)<=Math.PI:v===0||v===1);
-export function validateCommand(c){
-  if(!Array.isArray(c)||c.length!==10||Object.getPrototypeOf(c)!==Array.prototype||Reflect.ownKeys(c).length!==11)throw new TypeError('invalid tick command');
-  const d=Object.getOwnPropertyDescriptors(c);
-  for(let i=0;i<10;i++)if(!d[i]||!Object.hasOwn(d[i],'value')||!valid(d[i].value,i))throw new TypeError('invalid tick command');
-  return c;
+function commandDescriptors(c){
+  if(!Array.isArray(c)||Object.getPrototypeOf(c)!==Array.prototype)throw new TypeError('invalid tick command');
+  // Inspect the reported keys once, before descriptors can omit phantom keys.
+  const keys=Reflect.ownKeys(c);
+  if(keys.length!==11||!keys.includes('length'))throw new TypeError('invalid tick command');
+  for(let i=0;i<10;i++)if(!keys.includes(String(i)))throw new TypeError('invalid tick command');
+  const length=Object.getOwnPropertyDescriptor(c,'length');
+  if(!length||!Object.hasOwn(length,'value')||length.value!==10)throw new TypeError('invalid tick command');
+  const d=new Array(10);
+  for(let i=0;i<10;i++){
+    const field=Object.getOwnPropertyDescriptor(c,String(i));
+    if(!field||!Object.hasOwn(field,'value')||!valid(field.value,i))throw new TypeError('invalid tick command');
+    d[i]=field;
+  }
+  return d;
+}
+export function validateCommand(c){commandDescriptors(c);return c;}
+// Capture only validated own data values, never invoke caller getters.
+export function captureCommand(c,out){
+  const d=commandDescriptors(c);
+  for(let i=0;i<10;i++)out[i]=d[i].value;
+  return out;
 }
 export class ProvingGround{
+  #timerInput;#feelInput;#command=[...NEUTRAL];
   constructor(){
     this.player=createCharacter({position:[0,0,3]});this.feel=new WeaponFeel(recipe);
     this.combat=new Combat3D({actors:[{id:'player',team:0,position:[0,0,3],health:100,armour:0},...TARGETS.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids:SOLIDS});
     this.tick=0;this.shots=0;this.hits=0;this.remaining=TARGETS.length;this.state=this.combat.snapshot();
     this.origin=[0,1.62,3];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
     this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose];this.commands=[null];
+    // Owned scratch records are never published as snapshots.
+    this.#timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
+    this.#feelInput={actor:'player',origin:this.origin,timer:this.#timerInput,reload:false};
     this.summary={shot:false,hit:false,damage:0,reloading:false};this.aim=this.feel.aim();this.view=this.feel.presentation();
   }
-  timer(){const {id,...timer}=this.state.weapons.find(w=>w.actor==='player').timers[0];return timer;}
+  // Actor rows are sorted; additional actors may precede the player.
+  #playerTimer(){return this.state.weapons.find(w=>w.actor==='player').timers[0];}
+  timer(){return this.#copyTimer({});}
+  #copyTimer(out){
+    const t=this.#playerTimer();
+    out.ammo=t.ammo;out.reserve=t.reserve;out.magazineSize=t.magazineSize;
+    out.cooldown=t.cooldown;out.reloadRemaining=t.reloadRemaining;out.phase=t.phase;
+    return out;
+  }
   get complete(){return this.remaining===0||this.tick>=MAX_TICKS;}
   cancel(){this.feel.cancel();this.combat.cancelTriggers();this.state=this.combat.snapshot();this.view=this.feel.presentation();}
   step(command=NEUTRAL){
-    validateCommand(command);if(this.complete)return false;
-    const c=command;
+    const c=captureCommand(command,this.#command);if(this.complete)return false;
     if(c[2]||c[3])this.feel.addLook(c[2],c[3]);this.feel.consumeLook();
     this.aim=this.feel.aim();this.player.yaw=this.aim.yaw;this.player.pitch=this.aim.pitch;
     this.move[0]=c[0];this.move[1]=c[1];this.motion.jump=!!c[4];this.motion.crouch=!!c[5];this.motion.sprint=!!c[6];
@@ -53,9 +81,10 @@ export class ProvingGround{
     this.combat.setPoses(this.poses);
     this.origin[0]=this.player.position[0];this.origin[1]=this.player.position[1]+this.player.eyeHeight;this.origin[2]=this.player.position[2];
     this.feel.setADS(!!c[9]);if(c[7])this.feel.trigger();
-    this.commands[0]=this.feel.step({actor:'player',origin:this.origin,timer:this.timer(),reload:!!c[8]});
+    this.#copyTimer(this.#timerInput);this.#feelInput.reload=!!c[8];
+    this.commands[0]=this.feel.step(this.#feelInput);
     const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
-    const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.timer().reloadRemaining>0;
+    const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.#playerTimer().reloadRemaining>0;
     for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}
     this.feel.confirm(s);this.view=this.feel.presentation();
     this.remaining=0;for(const a of this.state.actors)if(a.id!=='player'&&a.health>0)this.remaining++;
