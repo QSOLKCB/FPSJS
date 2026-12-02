@@ -12,16 +12,20 @@ const NEGATIVE_ZERO=-128;
  * array; chunks grow only as needed. JSON arrays are materialised on export.
  * Only step/cancel through this owner while recording. */
 export class ReplayLog {
-  #world;#command=[...NEUTRAL];#stepping=false;#chunks=[];#cancelled=new Uint8Array(MAX_TICKS+1);#ticks=0;#cancels=0;
+  #world;#command=[...NEUTRAL];#stepping=false;#faulted=false;#chunks=[];#cancelled=new Uint8Array(MAX_TICKS+1);#ticks=0;#cancels=0;
   constructor(world){
     if(!(world instanceof ProvingGround)||world.tick!==0)throw new TypeError('fresh ProvingGround required');
     this.#world=world;
   }
   get ticks(){return this.#ticks;}
-  #check(){if(this.#world.tick!==this.#ticks)throw new Error('recording world advanced outside its tape');}
+  get faulted(){return this.#faulted;}
+  #check(){
+    if(this.#faulted)throw new Error('faulted recording; restart required');
+    if(this.#world.tick!==this.#ticks){this.#faulted=true;throw new Error('recording world advanced outside its tape');}
+  }
+  #idle(){this.#check();if(this.#stepping)throw new Error('reentrant recording operation');}
   step(command=NEUTRAL){
-    this.#check();
-    if(this.#stepping)throw new Error('reentrant recording step');
+    this.#idle();
     this.#stepping=true;
     try{return this.#record(command);}finally{this.#stepping=false;}
   }
@@ -36,20 +40,27 @@ export class ReplayLog {
       look:new Float64Array(REPLAY_CHUNK_TICKS*2),
       controls:new Int8Array(REPLAY_CHUNK_TICKS*8)
     };
-    // Simulation and packing use the same owned, validated capture.
-    if(!this.#world.step(captured))return false;
-    this.#chunks[chunkIndex]=chunk;
-    chunk.look[slot*2]=captured[2];chunk.look[slot*2+1]=captured[3];
-    for(let i=0;i<8;i++){
-      const value=captured[CONTROL_FIELDS[i]];
-      chunk.controls[slot*8+i]=Object.is(value,-0)?NEGATIVE_ZERO:value;
-    }
-    this.#ticks++;
-    return true;
+    // Once authoritative mutation begins, any failure can leave a partial
+    // world even if its tick counter did not advance. Fail closed forever.
+    try{
+      if(!this.#world.step(captured))throw new Error('authoritative step refused after admission');
+      this.#chunks[chunkIndex]=chunk;
+      chunk.look[slot*2]=captured[2];chunk.look[slot*2+1]=captured[3];
+      for(let i=0;i<8;i++){
+        const value=captured[CONTROL_FIELDS[i]];
+        chunk.controls[slot*8+i]=Object.is(value,-0)?NEGATIVE_ZERO:value;
+      }
+      this.#ticks++;
+      this.#check();
+      return true;
+    }catch(e){this.#faulted=true;throw e;}
   }
   cancel(){
-    this.#check();this.#world.cancel();
-    if(!this.#cancelled[this.#ticks]){this.#cancelled[this.#ticks]=1;this.#cancels++;}
+    this.#idle();this.#stepping=true;
+    try{
+      this.#world.cancel();this.#check();
+      if(!this.#cancelled[this.#ticks]){this.#cancelled[this.#ticks]=1;this.#cancels++;}
+    }catch(e){this.#faulted=true;throw e;}finally{this.#stepping=false;}
   }
   stats(){
     return {ticks:this.#ticks,cancellations:this.#cancels,chunks:this.#chunks.length,
@@ -57,7 +68,7 @@ export class ReplayLog {
         this.#chunks.length*REPLAY_CHUNK_TICKS*24};
   }
   toEvents(){
-    this.#check();
+    this.#idle();
     const events=new Array(this.#ticks+this.#cancels);let cursor=0;
     for(let n=0;n<=this.#ticks;n++){
       if(this.#cancelled[n])events[cursor++]=null;

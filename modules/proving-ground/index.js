@@ -25,9 +25,11 @@ const recipe={format:WEAPON_FEEL_FORMAT,version:1,seed:271828,profiles:[{
 export const NEUTRAL=Object.freeze([0,0,0,0,0,0,0,0,0,0]);
 const valid=(v,i)=>Number.isFinite(v)&&(i<2?Number.isInteger(v)&&Math.abs(v)<=1:i<4?Math.abs(v)<=Math.PI:v===0||v===1);
 function commandDescriptors(c){
-  if(!Array.isArray(c)||c.length!==10||Object.getPrototypeOf(c)!==Array.prototype||Reflect.ownKeys(c).length!==11)throw new TypeError('invalid tick command');
+  if(!Array.isArray(c)||Object.getPrototypeOf(c)!==Array.prototype)throw new TypeError('invalid tick command');
   const d=Object.getOwnPropertyDescriptors(c);
-  for(let i=0;i<10;i++)if(!d[i]||!Object.hasOwn(d[i],'value')||!valid(d[i].value,i))throw new TypeError('invalid tick command');
+  if(Reflect.ownKeys(d).length!==11||!Object.hasOwn(d,'length')||
+    !Object.hasOwn(d.length,'value')||d.length.value!==10)throw new TypeError('invalid tick command');
+  for(let i=0;i<10;i++)if(!Object.hasOwn(d,i)||!Object.hasOwn(d[i],'value')||!valid(d[i].value,i))throw new TypeError('invalid tick command');
   return d;
 }
 export function validateCommand(c){commandDescriptors(c);return c;}
@@ -50,10 +52,11 @@ export class ProvingGround{
     this.#feelInput={actor:'player',origin:this.origin,timer:this.#timerInput,reload:false};
     this.summary={shot:false,hit:false,damage:0,reloading:false};this.aim=this.feel.aim();this.view=this.feel.presentation();
   }
-  // Combat3D orders actor IDs; player is first in this fixed scenario.
+  // Actor rows are sorted; additional actors may precede the player.
+  #playerTimer(){return this.state.weapons.find(w=>w.actor==='player').timers[0];}
   timer(){return this.#copyTimer({});}
   #copyTimer(out){
-    const t=this.state.weapons[0].timers[0];
+    const t=this.#playerTimer();
     out.ammo=t.ammo;out.reserve=t.reserve;out.magazineSize=t.magazineSize;
     out.cooldown=t.cooldown;out.reloadRemaining=t.reloadRemaining;out.phase=t.phase;
     return out;
@@ -73,7 +76,7 @@ export class ProvingGround{
     this.#copyTimer(this.#timerInput);this.#feelInput.reload=!!c[8];
     this.commands[0]=this.feel.step(this.#feelInput);
     const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
-    const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.state.weapons[0].timers[0].reloadRemaining>0;
+    const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.#playerTimer().reloadRemaining>0;
     for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}
     this.feel.confirm(s);this.view=this.feel.presentation();
     this.remaining=0;for(const a of this.state.actors)if(a.id!=='player'&&a.health>0)this.remaining++;

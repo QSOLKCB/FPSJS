@@ -38,6 +38,8 @@ jobs:
       - run: node scripts/profile_gc.mjs "$RUNNER_TEMP/fpsjs-gc-evidence"
         env:
           FPSJS_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Exercise in-checkout staging without weakening the clean-tree gate.
+          TMPDIR: ${{ github.workspace }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

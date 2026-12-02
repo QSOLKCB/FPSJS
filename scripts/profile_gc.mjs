@@ -10,6 +10,7 @@ import {createHash} from 'node:crypto';
 import {Session} from 'node:inspector';
 import {performance} from 'node:perf_hooks';
 import assert from 'node:assert/strict';
+import {summarizeSites} from './profile-sites.mjs';
 
 const BASE='db28c4b743f41b9192abacf1fb519034a7d233352c0b1173e4f10bf895d82d04';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -24,7 +25,7 @@ if(process.env.FPSJS_EXPECTED_HEAD)assert.equal(head,process.env.FPSJS_EXPECTED_
 function assertClean(){
   assert.equal(git('rev-parse','HEAD^{commit}').toString().trim(),head,'measured HEAD changed');
   assert.equal(git('status','--porcelain','--untracked-files=all').toString(),'','dirty checkout');
-  assert.equal(git('status','--porcelain','--ignored','--untracked-files=all','--','modules','vendor','scripts/profile_gc.mjs','package.json').toString(),'','dirty or ignored measured sources');
+  assert.equal(git('status','--porcelain','--ignored','--untracked-files=all','--','modules','vendor','scripts/profile_gc.mjs','scripts/profile-sites.mjs','package.json').toString(),'','dirty or ignored measured sources');
 }
 assertClean();
 mkdirSync(out); // refuse overwrite
@@ -121,18 +122,13 @@ try {
       ({profile}=await post('HeapProfiler.stopSampling'));
     }finally{session.disconnect();}
     assert.equal(finish(kind,w).json,reference.json);
-    const sites=[];
-    function walk(node){
-      if(node.selfSize>0){const frame=node.callFrame;sites.push({
-        function:frame.functionName,url:frame.url.replace(temporary,'<baseline>').replace(ROOT,'<candidate>'),
-        line:frame.lineNumber+1,sampledBytes:node.selfSize});}
-      for(const child of node.children??[])walk(child);
-    }
-    walk(profile.head);sites.sort((a,b)=>b.sampledBytes-a.sampledBytes);
-    return {kind,samplingInterval:1024,sampledBytes:sites.reduce((n,s)=>n+s.sampledBytes,0),
-      sampleCount:profile.samples.length,topSites:sites.slice(0,25)};
+    const {sampledBytes,topSites}=summarizeSites(profile.head, url=>url.replace(temporary,'<baseline>').replace(ROOT,'<candidate>'));
+    return {kind,samplingInterval:1024,sampledBytes,sampleCount:profile.samples.length,topSites};
   }
   const allocations=[await sample('baseline'),await sample('candidate')];
+  // Our own staging directory may be inside the checkout (TMPDIR).
+  // Remove it before checking provenance; never ignore arbitrary dirty files.
+  rmSync(temporary,{recursive:true,force:true});
   assertClean();
   const report={format:'fpsjs.gc.001.v2',baseline:BASE,head,cleanCheckout:true,
     node:process.version,v8:process.versions.v8,platform:process.platform,arch:process.arch,ticks:N,
@@ -144,6 +140,7 @@ try {
       'Recorder storage statistics are implementation-reported; candidate retained array count is not independently measured',
       'No explicit GC in uninstrumented trials; V8 sampling may trigger collection',
       'V8 statistical sampled live allocations; not cumulative allocations or GC pause duration',
+      'Top sites aggregate sampled bytes by displayed function, URL and line across all caller stacks before ranking',
       'small alternating trials; no performance threshold or general speedup claim',
       'export deliberately outside timed/sampled loop; arrays materialised on demand']};
   const reportText=JSON.stringify(report,null,2)+'\n';

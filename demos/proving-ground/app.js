@@ -15,7 +15,7 @@ function invalidateHUD(){hud.ammo=hud.reserve=hud.targets=hud.shots=hud.hits=hud
   hud.reloading=hud.hit=hud.flash=hud.perf=null;hud.ads=hud.recoil=hud.perfKey=NaN;}
 function writePerf(value){if(hud.perf!==value){hud.perf=value;hudNodes.perf.textContent=value;}}
 function updateHUD(){
-  const timer=world.state.weapons[0].timers[0],reloading=timer.reloadRemaining>0;
+  const timer=world.state.weapons.find(w=>w.actor==='player').timers[0],reloading=timer.reloadRemaining>0;
   if(hud.ammo!==timer.ammo||hud.reserve!==timer.reserve||hud.reloading!==reloading){
     hud.ammo=timer.ammo;hud.reserve=timer.reserve;hud.reloading=reloading;
     hudNodes.ammo.textContent=reloading?'RELOADING':timer.ammo+' / '+timer.reserve;
@@ -32,14 +32,17 @@ function updateHUD(){
   }
 }
 function clearInput(){keys.clear();edges.clear();yaw=0;pitch=0;mouseFire=false;mouseADS=false;drag=false;fireEdge=false;}
-function cancel(){tape.cancel();}
 function pause(message='Paused. Choose a mode to resume.',release=true){
-  generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();if(was)cancel();
+  generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();
+  if(was&&!tape.faulted){try{tape.cancel();}catch(e){message='Runtime error: '+e.message;}}
   if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
-  overlay.hidden=false;syncReady();status.textContent=message;$('heading').textContent=world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';updateHUD();
+  overlay.hidden=false;syncReady();
+  status.textContent=tape.faulted?message+' Recording faulted; restart required.':message;
+  $('heading').textContent=tape.faulted?'RECORDING FAULT':world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';
+  if(!tape.faulted)updateHUD();
 }
-function ready(){return !disposed&&!contextLost&&!!view&&!world.complete;}
-function syncReady(){const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':view?'complete':'unavailable';}
+function ready(){return !disposed&&!contextLost&&!!view&&!world.complete&&!tape.faulted;}
+function syncReady(){const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;$('save').disabled=tape.faulted;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':tape.faulted?'faulted':view?'complete':'unavailable';}
 function begin(kind){
   if(!ready())return false;
   generation++;clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);return true;
@@ -97,9 +100,9 @@ function frame(now){
   }catch(e){pause('Runtime error: '+e.message);}
 }
 $('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();tape=new ReplayLog(world);samples.clear();invalidateHUD();writePerf('Frame samples: 0');$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();syncReady();};
-$('save').onclick=()=>{const blob=new Blob([tape.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('save').onclick=()=>{let source;try{source=tape.serialize();}catch(e){status.textContent='Replay unavailable: '+e.message;syncReady();return;}const blob=new Blob([source],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;syncReady();});
-canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent='WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
+canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent=tape.faulted?'Recording faulted; restart required.':'WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
 window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();syncReady();}});
 try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){view?.dispose();view=null;status.textContent='Renderer initialization failed: '+e.message;console.error(e);}finally{syncReady();}
