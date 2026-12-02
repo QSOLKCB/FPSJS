@@ -24,14 +24,21 @@ const recipe={format:WEAPON_FEEL_FORMAT,version:1,seed:271828,profiles:[{
 // Cancellation is an explicit zero-tick event, not a synthetic simulation step.
 export const NEUTRAL=Object.freeze([0,0,0,0,0,0,0,0,0,0]);
 const valid=(v,i)=>Number.isFinite(v)&&(i<2?Number.isInteger(v)&&Math.abs(v)<=1:i<4?Math.abs(v)<=Math.PI:v===0||v===1);
-export function validateCommand(c){
+function commandDescriptors(c){
   if(!Array.isArray(c)||c.length!==10||Object.getPrototypeOf(c)!==Array.prototype||Reflect.ownKeys(c).length!==11)throw new TypeError('invalid tick command');
   const d=Object.getOwnPropertyDescriptors(c);
   for(let i=0;i<10;i++)if(!d[i]||!Object.hasOwn(d[i],'value')||!valid(d[i].value,i))throw new TypeError('invalid tick command');
-  return c;
+  return d;
+}
+export function validateCommand(c){commandDescriptors(c);return c;}
+// Capture only validated own data values, never invoke caller getters.
+export function captureCommand(c,out){
+  const d=commandDescriptors(c);
+  for(let i=0;i<10;i++)out[i]=d[i].value;
+  return out;
 }
 export class ProvingGround{
-  #timerInput;#feelInput;
+  #timerInput;#feelInput;#command=[...NEUTRAL];
   constructor(){
     this.player=createCharacter({position:[0,0,3]});this.feel=new WeaponFeel(recipe);
     this.combat=new Combat3D({actors:[{id:'player',team:0,position:[0,0,3],health:100,armour:0},...TARGETS.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids:SOLIDS});
@@ -54,8 +61,7 @@ export class ProvingGround{
   get complete(){return this.remaining===0||this.tick>=MAX_TICKS;}
   cancel(){this.feel.cancel();this.combat.cancelTriggers();this.state=this.combat.snapshot();this.view=this.feel.presentation();}
   step(command=NEUTRAL){
-    validateCommand(command);if(this.complete)return false;
-    const c=command;
+    const c=captureCommand(command,this.#command);if(this.complete)return false;
     if(c[2]||c[3])this.feel.addLook(c[2],c[3]);this.feel.consumeLook();
     this.aim=this.feel.aim();this.player.yaw=this.aim.yaw;this.player.pitch=this.aim.pitch;
     this.move[0]=c[0];this.move[1]=c[1];this.motion.jump=!!c[4];this.motion.crouch=!!c[5];this.motion.sprint=!!c[6];

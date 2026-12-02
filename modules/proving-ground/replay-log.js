@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import {ProvingGround,MAX_TICKS,REPLAY_FORMAT,PIN,NEUTRAL} from './index.js';
+import {ProvingGround,MAX_TICKS,REPLAY_FORMAT,PIN,NEUTRAL,captureCommand} from './index.js';
 
 export const REPLAY_CHUNK_TICKS=256;
 // Each tick: two binary64 look deltas, eight signed byte controls.
 // Cancellation is an idempotent marker at a tick boundary, not a tick.
 const CONTROL_FIELDS=Object.freeze([0,1,4,5,6,7,8,9]);
+// Reserved code outside the admitted control domain {-1, 0, 1}.
+const NEGATIVE_ZERO=-128;
 
 /** Own a command tape for a fresh ProvingGround. No per-tick retained JS
  * array; chunks grow only as needed. JSON arrays are materialised on export.
  * Only step/cancel through this owner while recording. */
 export class ReplayLog {
-  #world;#chunks=[];#cancelled=new Uint8Array(MAX_TICKS+1);#ticks=0;#cancels=0;
+  #world;#command=[...NEUTRAL];#stepping=false;#chunks=[];#cancelled=new Uint8Array(MAX_TICKS+1);#ticks=0;#cancels=0;
   constructor(world){
     if(!(world instanceof ProvingGround)||world.tick!==0)throw new TypeError('fresh ProvingGround required');
     this.#world=world;
@@ -19,7 +21,14 @@ export class ReplayLog {
   #check(){if(this.#world.tick!==this.#ticks)throw new Error('recording world advanced outside its tape');}
   step(command=NEUTRAL){
     this.#check();
-    if(this.#world.complete)return this.#world.step(command);
+    if(this.#stepping)throw new Error('reentrant recording step');
+    this.#stepping=true;
+    try{return this.#record(command);}finally{this.#stepping=false;}
+  }
+  #record(command){
+    const captured=captureCommand(command,this.#command);
+    this.#check();
+    if(this.#world.complete)return false;
     const n=this.#ticks,chunkIndex=Math.floor(n/REPLAY_CHUNK_TICKS),slot=n%REPLAY_CHUNK_TICKS;
     // Prepare storage before authoritative mutation. Do not retain a chunk
     // for an invalid command unless a later accepted tick needs that slot.
@@ -27,11 +36,14 @@ export class ReplayLog {
       look:new Float64Array(REPLAY_CHUNK_TICKS*2),
       controls:new Int8Array(REPLAY_CHUNK_TICKS*8)
     };
-    // World owns strict command admission, including accessor rejection.
-    if(!this.#world.step(command))return false;
+    // Simulation and packing use the same owned, validated capture.
+    if(!this.#world.step(captured))return false;
     this.#chunks[chunkIndex]=chunk;
-    chunk.look[slot*2]=command[2];chunk.look[slot*2+1]=command[3];
-    for(let i=0;i<8;i++)chunk.controls[slot*8+i]=command[CONTROL_FIELDS[i]];
+    chunk.look[slot*2]=captured[2];chunk.look[slot*2+1]=captured[3];
+    for(let i=0;i<8;i++){
+      const value=captured[CONTROL_FIELDS[i]];
+      chunk.controls[slot*8+i]=Object.is(value,-0)?NEGATIVE_ZERO:value;
+    }
     this.#ticks++;
     return true;
   }
@@ -41,7 +53,7 @@ export class ReplayLog {
   }
   stats(){
     return {ticks:this.#ticks,cancellations:this.#cancels,chunks:this.#chunks.length,
-      retainedCommandArrays:0,typedBytes:this.#cancelled.byteLength+
+      typedBytes:this.#cancelled.byteLength+
         this.#chunks.length*REPLAY_CHUNK_TICKS*24};
   }
   toEvents(){
@@ -53,7 +65,10 @@ export class ReplayLog {
       const chunk=this.#chunks[Math.floor(n/REPLAY_CHUNK_TICKS)],slot=n%REPLAY_CHUNK_TICKS;
       const command=new Array(10);
       command[2]=chunk.look[slot*2];command[3]=chunk.look[slot*2+1];
-      for(let i=0;i<8;i++)command[CONTROL_FIELDS[i]]=chunk.controls[slot*8+i];
+      for(let i=0;i<8;i++){
+        const value=chunk.controls[slot*8+i];
+        command[CONTROL_FIELDS[i]]=value===NEGATIVE_ZERO?-0:value;
+      }
       events[cursor++]=command;
     }
     return events;

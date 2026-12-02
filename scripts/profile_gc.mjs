@@ -10,9 +10,6 @@ import {createHash} from 'node:crypto';
 import {Session} from 'node:inspector';
 import {performance} from 'node:perf_hooks';
 import assert from 'node:assert/strict';
-import * as candidate from '../modules/proving-ground/index.js';
-import {ReplayLog} from '../modules/proving-ground/replay-log.js';
-import {FrameSamples as CandidateSamples} from '../modules/proving-ground/render.js';
 
 const BASE='db28c4b743f41b9192abacf1fb519034a7d233352c0b1173e4f10bf895d82d04';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -22,6 +19,14 @@ const N=1200;
 const output=process.argv[2];
 if(!output||process.argv.length!==3)throw Error('usage: node scripts/profile_gc.mjs NEW_OUTPUT_DIR');
 const out=resolve(output);
+const head=git('rev-parse','HEAD^{commit}').toString().trim();
+if(process.env.FPSJS_EXPECTED_HEAD)assert.equal(head,process.env.FPSJS_EXPECTED_HEAD,'unexpected measured HEAD');
+function assertClean(){
+  assert.equal(git('rev-parse','HEAD^{commit}').toString().trim(),head,'measured HEAD changed');
+  assert.equal(git('status','--porcelain','--untracked-files=all').toString(),'','dirty checkout');
+  assert.equal(git('status','--porcelain','--ignored','--untracked-files=all','--','modules','vendor','scripts/profile_gc.mjs','package.json').toString(),'','dirty or ignored measured sources');
+}
+assertClean();
 mkdirSync(out); // refuse overwrite
 const temporary=mkdtempSync(join(tmpdir(),'fpsjs-gc-baseline-'));
 try {
@@ -32,6 +37,9 @@ try {
     writeFileSync(path,git('show',BASE+':'+file));
   }
   cpSync(join(ROOT,'vendor'),join(temporary,'vendor'),{recursive:true});
+  const candidate=await import('../modules/proving-ground/index.js');
+  const {ReplayLog}=await import('../modules/proving-ground/replay-log.js');
+  const {FrameSamples:CandidateSamples}=await import('../modules/proving-ground/render.js');
   const old=await import(pathToFileURL(join(temporary,'modules/proving-ground/index.js')).href);
   const {FrameSamples:OldSamples}=await import(pathToFileURL(join(temporary,'modules/proving-ground/render.js')).href);
 
@@ -39,7 +47,7 @@ try {
     const legacy=kind==='baseline',api=legacy?old:candidate;
     const world=new api.ProvingGround(),samples=legacy?new OldSamples():new CandidateSamples();
     const events=legacy?[]:null,tape=legacy?null:new ReplayLog(world),cmd=[...api.NEUTRAL];
-    let quantile=0,cancellations=0;
+    let cancellations=0;
     // Keep the workload's target selection away from a completed range:
     // rotating/crouching/movement, hits, reloads and cancellations are real.
     for(let i=0;i<count;i++){
@@ -54,39 +62,50 @@ try {
       const accepted=legacy?world.step(cmd):tape.step(cmd);
       assert.equal(accepted,true,'fixture ended early');
       if(legacy)events.push(cmd.slice());
-      if(i%113===112){if(legacy){world.cancel();events.push(null);}else tape.cancel();cancellations++;}
+      if(observe)observe('step',world.tick,world.snapshot());
+      if(i%113===112){
+        if(legacy){world.cancel();events.push(null);}else tape.cancel();cancellations++;
+        if(observe)observe('cancel',world.tick,world.snapshot());
+      }
       samples.add(10+(i*17)%23/10);
-      if(i%60===59)quantile+=samples.p95();
-      if(observe)observe(world.snapshot());
+      if(i%60===59){const p95=samples.p95();if(observe)observe('p95',world.tick,p95);}
     }
-    return {world,tape,events,quantile,cancellations,samples};
+    return {world,tape,events,cancellations,samples};
   }
   function finish(kind,w){
     const snapshot=w.world.snapshot();
     const json=kind==='baseline'?JSON.stringify({format:old.REPLAY_FORMAT,pin:old.PIN,events:w.events,result:snapshot}):w.tape.serialize();
-    return {snapshot,json,quantile:w.quantile,storage:kind==='baseline'?
-      {ticks:w.world.tick,cancellations:w.cancellations,retainedCommandArrays:w.world.tick}:
+    return {snapshot,json,storage:kind==='baseline'?
+      {ticks:w.world.tick,cancellations:w.cancellations,recordedCommandArrays:w.events.filter(Array.isArray).length}:
       w.tape.stats()};
   }
   // Independent v0.1.0 oracle, every tick including cancellation boundaries.
   const expected=[];
-  const reference=finish('baseline',workload('baseline',N,s=>expected.push(s)));
+  const reference=finish('baseline',workload('baseline',N,(phase,tick,value)=>expected.push({phase,tick,value})));
   let index=0;
-  const actual=finish('candidate',workload('candidate',N,s=>assert.deepEqual(s,expected[index++])));
-  assert.equal(index,N);assert.ok(reference.snapshot.hits>=2,'fixture must exercise confirmed damage');assert.equal(actual.json,reference.json);assert.equal(actual.quantile,reference.quantile);
+  const actual=finish('candidate',workload('candidate',N,(phase,tick,value)=>{
+    assert.deepEqual({phase,tick,value},expected[index++],`parity mismatch: ${phase} at tick ${tick}`);
+  }));
+  assert.equal(index,expected.length);
+  assert.equal(expected.filter(e=>e.phase==='step').length,N);
+  assert.equal(expected.filter(e=>e.phase==='cancel').length,Math.floor(N/113));
+  assert.equal(expected.filter(e=>e.phase==='p95').length,Math.floor(N/60));
+  assert.ok(reference.snapshot.hits>=2,'fixture must exercise confirmed damage');assert.equal(actual.json,reference.json);
   assert.deepEqual(candidate.verifyReplay(reference.json),reference.snapshot);
-  assert.equal(actual.storage.retainedCommandArrays,0);
+  // Recorder-reported structure, not independent heap-retention evidence.
   assert.equal(actual.storage.chunks,Math.ceil(N/256));
+  assert.equal(actual.storage.typedBytes,candidate.MAX_TICKS+1+Math.ceil(N/256)*256*24);
   expected.length=0;
 
-  // Warm each implementation; alternate order for uninstrumented CPU samples.
+  // Warm each implementation; alternate order for uninstrumented elapsed-time samples.
   for(const kind of ['baseline','candidate'])workload(kind,240);
   const timing=[];
   for(const order of [['baseline','candidate'],['candidate','baseline']]){
     for(const kind of order){
-      const start=performance.now();const w=workload(kind);const elapsedMs=performance.now()-start;
+      const cpuStart=process.cpuUsage(),start=performance.now();
+      const w=workload(kind);const elapsedMs=performance.now()-start,cpu=process.cpuUsage(cpuStart);
       const result=finish(kind,w);assert.equal(result.json,reference.json);
-      timing.push({kind,elapsedMs});
+      timing.push({kind,elapsedMs,cpuUserMs:cpu.user/1000,cpuSystemMs:cpu.system/1000});
     }
   }
 
@@ -114,13 +133,16 @@ try {
       sampleCount:profile.samples.length,topSites:sites.slice(0,25)};
   }
   const allocations=[await sample('baseline'),await sample('candidate')];
-  const report={format:'fpsjs.gc.001.v1',baseline:BASE,head:git('rev-parse','HEAD').toString().trim(),
+  assertClean();
+  const report={format:'fpsjs.gc.001.v2',baseline:BASE,head,cleanCheckout:true,
     node:process.version,v8:process.versions.v8,platform:process.platform,arch:process.arch,ticks:N,
     combat:{shots:reference.snapshot.shots,hits:reference.snapshot.hits,remaining:reference.snapshot.remaining},
-    parity:{everyTick:true,replayBytes:true,quantiles:true,replaySHA256:digest(reference.json),
+    parity:{everyTick:true,everyCancellation:true,replayBytes:true,quantiles:true,replaySHA256:digest(reference.json),
       finalSnapshotSHA256:digest(JSON.stringify(reference.snapshot))},
     storage:{baseline:reference.storage,candidate:actual.storage},
-    timing,allocations,limitations:['Node CPU simulation and replay recording, not browser frame delivery or GPU time',
+    timing,allocations,limitations:['Node simulation and replay recording: elapsed wall time and process CPU usage, not browser frame delivery or GPU time',
+      'Recorder storage statistics are implementation-reported; candidate retained array count is not independently measured',
+      'No explicit GC in uninstrumented trials; V8 sampling may trigger collection',
       'V8 statistical sampled live allocations; not cumulative allocations or GC pause duration',
       'small alternating trials; no performance threshold or general speedup claim',
       'export deliberately outside timed/sampled loop; arrays materialised on demand']};

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {ProvingGround,NEUTRAL,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
-import {GroundView,FrameSamples} from '../../modules/proving-ground/render.js';
+import {GroundView,FrameSamples,frameDisplayKey} from '../../modules/proving-ground/render.js';
 import {GroundClock} from '../../modules/proving-ground/clock.js';
 import {ReplayLog} from '../../modules/proving-ground/replay-log.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
@@ -10,9 +10,9 @@ const keys=new Set(),edges=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFir
 const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const hudNodes={ammo:$('ammo'),targets:$('targets'),score:$('score'),clock:$('clock'),perf:$('perf')};
 const cross=$('cross'),gun=$('gun');
-const hud={ammo:-1,reserve:-1,reloading:null,targets:-1,shots:-1,hits:-1,sec:-1,hit:null,flash:null,ads:NaN,recoil:NaN,perf:null};
+const hud={ammo:-1,reserve:-1,reloading:null,targets:-1,shots:-1,hits:-1,sec:-1,hit:null,flash:null,ads:NaN,recoil:NaN,perf:null,perfKey:NaN};
 function invalidateHUD(){hud.ammo=hud.reserve=hud.targets=hud.shots=hud.hits=hud.sec=-1;
-  hud.reloading=hud.hit=hud.flash=hud.perf=null;hud.ads=hud.recoil=NaN;}
+  hud.reloading=hud.hit=hud.flash=hud.perf=null;hud.ads=hud.recoil=hud.perfKey=NaN;}
 function writePerf(value){if(hud.perf!==value){hud.perf=value;hudNodes.perf.textContent=value;}}
 function updateHUD(){
   const timer=world.state.weapons[0].timers[0],reloading=timer.reloadRemaining>0;
@@ -89,7 +89,10 @@ function frame(now){
     const previousTick=world.tick;
     if(last!==null){const dt=now-last;samples.add(dt);clock.advance(dt/1000,tick);}last=running?now:null;
     view.draw(world);if(previousTick!==world.tick)updateHUD();
-    if(now-perfAt>=1000){perfAt=now;writePerf('RAF p95: '+samples.p95().toFixed(1)+' ms');}
+    if(now-perfAt>=1000){
+      perfAt=now;const ms=samples.p95(),key=frameDisplayKey(ms);
+      if(hud.perfKey!==key){hud.perfKey=key;writePerf('RAF p95: '+ms.toFixed(1)+' ms');}
+    }
     if(running)raf=requestAnimationFrame(frame);
   }catch(e){pause('Runtime error: '+e.message);}
 }

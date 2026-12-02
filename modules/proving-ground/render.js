@@ -49,3 +49,14 @@ export class FrameSamples{
     const s=this.count===this.data.length?this.scratch:this.scratch.subarray(0,this.count);
     s.sort();return s[Math.ceil(.95*s.length)-1];}
 }
+
+// One-decimal numeric display key. At a rounded half, recover the
+// product rounding error (8*x and 2*x are exact). For enormous values
+// use the original number; real RAF intervals are far smaller.
+export function frameDisplayKey(ms){
+  const scaled=ms*10;
+  if(scaled>=2**48)return ms;
+  let tenths=Math.round(scaled);
+  if(scaled%1===.5&&scaled-ms*8>ms*2)tenths--;
+  return tenths/10;
+}

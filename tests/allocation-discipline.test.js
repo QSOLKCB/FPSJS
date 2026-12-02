@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ProvingGround,NEUTRAL,MAX_TICKS,verifyReplay} from '../modules/proving-ground/index.js';
 import {ReplayLog,REPLAY_CHUNK_TICKS} from '../modules/proving-ground/replay-log.js';
-import {FrameSamples} from '../modules/proving-ground/render.js';
+import {FrameSamples,frameDisplayKey} from '../modules/proving-ground/render.js';
 
 test('packed tape preserves exact commands, cancellations, owned exports and replay',()=>{
   const world=new ProvingGround(),tape=new ReplayLog(world),expected=[];
@@ -22,7 +22,7 @@ test('packed tape preserves exact commands, cancellations, owned exports and rep
   assert.deepEqual(verifyReplay(tape.serialize()),world.snapshot());
   const copy=tape.toEvents();copy[1][2]=999;copy.pop();
   assert.deepEqual(tape.toEvents(),expected);
-  assert.deepEqual(tape.stats(),{ticks:515,cancellations:4,chunks:3,retainedCommandArrays:0,
+  assert.deepEqual(tape.stats(),{ticks:515,cancellations:4,chunks:3,
     typedBytes:MAX_TICKS+1+3*REPLAY_CHUNK_TICKS*24});
 });
 test('invalid commands do not commit storage or state; default neutral works',()=>{
@@ -56,4 +56,31 @@ test('frame quantiles preserve live ring and match independent reference through
   }
   samples.clear();assert.equal(samples.p95(),0);
   samples.add(1);assert.equal(samples.p95(),1);assert.equal(samples.scratch,scratch);
+});
+
+test('descriptor capture records exactly what simulation consumes, without proxy reads',()=>{
+  const w=new ProvingGround(),t=new ReplayLog(w);
+  let reads=0;
+  const command=new Proxy([...NEUTRAL],{get(a,k){if(k==='2'){reads++;return w.tick;}return a[k];}});
+  assert.equal(t.step(command),true);
+  assert.equal(reads,0);assert.equal(t.toEvents()[0][2],0);
+  assert.deepEqual(verifyReplay(t.serialize()),w.snapshot());
+  const direct=new ProvingGround();
+  const changing=new Proxy([...NEUTRAL],{get(a,k){if(k==='2')throw Error('unexpected property read');return a[k];}});
+  assert.equal(direct.step(changing),true);
+  assert.deepEqual(direct.snapshot(),w.snapshot());
+});
+test('packed export preserves negative zero for every admitted field',()=>{
+  const w=new ProvingGround(),t=new ReplayLog(w),command=NEUTRAL.map(()=>-0);
+  assert.equal(t.step(command),true);
+  assert.deepEqual(t.toEvents(),[command]);
+  assert.doesNotThrow(()=>verifyReplay(t.serialize()));
+});
+test('RAF display keys skip equal one-decimal labels without changing rounding',()=>{
+  assert.equal(frameDisplayKey(16),frameDisplayKey(16.01));
+  assert.notEqual(frameDisplayKey(16),frameDisplayKey(16.06));
+  for(let i=0;i<1000;i++){
+    const ms=i/100;
+    assert.equal(frameDisplayKey(ms).toFixed(1),ms.toFixed(1),String(ms));
+  }
 });
