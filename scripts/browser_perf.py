@@ -47,7 +47,7 @@ def write_json(path, value):
 def trace_trial(browser, page, execute, out):
     session = browser.new_browser_cdp_session()
     completed, usage = [], []
-    session.on("Tracing.tracingComplete", completed.append)
+    session.on("Tracing.tracingComplete", lambda info: completed.append(info))
     session.on("Tracing.bufferUsage", lambda info: usage.append(info.get("percentFull", 0)))
     session.send("Tracing.start", {"categories": "devtools.timeline,v8,blink.user_timing",
                                   "transferMode": "ReturnAsStream", "bufferUsageReportingInterval": 500})
