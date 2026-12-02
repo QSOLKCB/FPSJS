@@ -2,7 +2,7 @@
 // Compare the exact released source against the candidate on one Node runtime.
 // No timing threshold: correctness and structural allocation contracts are gates.
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -10,7 +10,6 @@ import {createHash} from 'node:crypto';
 import {Session} from 'node:inspector';
 import {performance} from 'node:perf_hooks';
 import assert from 'node:assert/strict';
-import {summarizeSites} from './profile-sites.mjs';
 
 const BASE='db28c4b743f41b9192abacf1fb519034a7d233352c0b1173e4f10bf895d82d04';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -28,9 +27,11 @@ function assertClean(){
   assert.equal(git('status','--porcelain','--ignored','--untracked-files=all','--','modules','vendor','scripts/profile_gc.mjs','scripts/profile-sites.mjs','package.json').toString(),'','dirty or ignored measured sources');
 }
 assertClean();
+const {summarizeSites,profileURLNormalizer}=await import('./profile-sites.mjs');
 mkdirSync(out); // refuse overwrite
 const temporary=mkdtempSync(join(tmpdir(),'fpsjs-gc-baseline-'));
 try {
+  const normalizeURL=profileURLNormalizer(realpathSync(temporary),realpathSync(ROOT));
   assert.equal(git('rev-parse',BASE+'^{commit}').toString().trim(),BASE);
   git('diff','--exit-code',BASE,'--','vendor/vanillajs');
   for(const file of ['package.json','modules/proving-ground/index.js','modules/proving-ground/render.js']){
@@ -122,7 +123,7 @@ try {
       ({profile}=await post('HeapProfiler.stopSampling'));
     }finally{session.disconnect();}
     assert.equal(finish(kind,w).json,reference.json);
-    const {sampledBytes,topSites}=summarizeSites(profile.head, url=>url.replace(temporary,'<baseline>').replace(ROOT,'<candidate>'));
+    const {sampledBytes,topSites}=summarizeSites(profile.head,normalizeURL);
     return {kind,samplingInterval:1024,sampledBytes,sampleCount:profile.samples.length,topSites};
   }
   const allocations=[await sample('baseline'),await sample('candidate')];

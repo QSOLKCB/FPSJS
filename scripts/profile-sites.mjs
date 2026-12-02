@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+import {resolve,sep} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+// Match encoded file-URL directory boundaries, most specific (baseline) first.
+// Unrelated URLs, built-ins and similar-but-distinct directories stay unchanged.
+export function profileURLNormalizer(baseline,candidate){
+  const prefix=path=>pathToFileURL(resolve(path)+sep).href;
+  const base=prefix(baseline),root=prefix(candidate);
+  return url=>url.startsWith(base)?'file://<baseline>/'+url.slice(base.length):
+    url.startsWith(root)?'file://<candidate>/'+url.slice(root.length):url;
+}
+
 // Aggregate by the actual displayed location before truncating the ranking.
 // V8 may report multiple stack nodes for the same location.
 export function summarizeSites(head,normalizeURL=url=>url){

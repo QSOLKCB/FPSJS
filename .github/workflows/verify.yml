@@ -35,11 +35,23 @@ jobs:
       - run: node --test tests/*.test.js
       - run: python -m unittest discover -s tests -p 'test_*.py'
       - run: python scripts/package_site.py "$RUNNER_TEMP/fpsjs-site"
-      - run: node scripts/profile_gc.mjs "$RUNNER_TEMP/fpsjs-gc-evidence"
+      - name: Reject missing profiling helper before module loading
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/fpsjs-dirty.XXXXXX")
+          mv scripts/profile-sites.mjs "$scratch/helper.mjs"
+          trap 'mv "$scratch/helper.mjs" scripts/profile-sites.mjs; rm -rf "$scratch"' EXIT
+          if node scripts/profile_gc.mjs "$scratch/out" >"$scratch/log" 2>&1; then
+            echo "dirty checkout unexpectedly accepted"; exit 1
+          fi
+          grep -F "dirty checkout" "$scratch/log"
+          test ! -e "$scratch/out"
+      - name: Profile exact head with encoded in-checkout staging path
         env:
           FPSJS_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Exercise in-checkout staging without weakening the clean-tree gate.
-          TMPDIR: ${{ github.workspace }}
+        run: |
+          staging=$(mktemp -d "$PWD/Profile Runs.XXXXXX")
+          trap 'rmdir "$staging"' EXIT
+          TMPDIR="$staging" node scripts/profile_gc.mjs "$RUNNER_TEMP/fpsjs-gc-evidence"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -26,10 +26,18 @@ export const NEUTRAL=Object.freeze([0,0,0,0,0,0,0,0,0,0]);
 const valid=(v,i)=>Number.isFinite(v)&&(i<2?Number.isInteger(v)&&Math.abs(v)<=1:i<4?Math.abs(v)<=Math.PI:v===0||v===1);
 function commandDescriptors(c){
   if(!Array.isArray(c)||Object.getPrototypeOf(c)!==Array.prototype)throw new TypeError('invalid tick command');
-  const d=Object.getOwnPropertyDescriptors(c);
-  if(Reflect.ownKeys(d).length!==11||!Object.hasOwn(d,'length')||
-    !Object.hasOwn(d.length,'value')||d.length.value!==10)throw new TypeError('invalid tick command');
-  for(let i=0;i<10;i++)if(!Object.hasOwn(d,i)||!Object.hasOwn(d[i],'value')||!valid(d[i].value,i))throw new TypeError('invalid tick command');
+  // Inspect the reported keys once, before descriptors can omit phantom keys.
+  const keys=Reflect.ownKeys(c);
+  if(keys.length!==11||!keys.includes('length'))throw new TypeError('invalid tick command');
+  for(let i=0;i<10;i++)if(!keys.includes(String(i)))throw new TypeError('invalid tick command');
+  const length=Object.getOwnPropertyDescriptor(c,'length');
+  if(!length||!Object.hasOwn(length,'value')||length.value!==10)throw new TypeError('invalid tick command');
+  const d=new Array(10);
+  for(let i=0;i<10;i++){
+    const field=Object.getOwnPropertyDescriptor(c,String(i));
+    if(!field||!Object.hasOwn(field,'value')||!valid(field.value,i))throw new TypeError('invalid tick command');
+    d[i]=field;
+  }
   return d;
 }
 export function validateCommand(c){commandDescriptors(c);return c;}

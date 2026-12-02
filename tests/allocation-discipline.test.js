@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {ProvingGround,NEUTRAL,MAX_TICKS,verifyReplay} from '../modules/proving-ground/index.js';
 import {ReplayLog,REPLAY_CHUNK_TICKS} from '../modules/proving-ground/replay-log.js';
 import {FrameSamples,frameDisplayKey} from '../modules/proving-ground/render.js';
-import {summarizeSites} from '../scripts/profile-sites.mjs';
+import {summarizeSites,profileURLNormalizer} from '../scripts/profile-sites.mjs';
+import {resolve,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 test('packed tape preserves exact commands, cancellations, owned exports and replay',()=>{
   const world=new ProvingGround(),tape=new ReplayLog(world),expected=[];
@@ -154,4 +156,42 @@ test('profile sites aggregate duplicate displayed locations before top-25 rankin
   assert.equal(result.topSites.length,25);
   assert.deepEqual(result.topSites[0],{function:'hasOwn',url:'',line:0,sampledBytes:57848});
   assert.equal(result.topSites.filter(site=>site.function==='hasOwn').length,1);
+});
+
+test('reported own keys are checked before descriptor omissions, with a single enumeration',()=>{
+  const w=new ProvingGround(),t=new ReplayLog(w),before=w.snapshot(),stats=t.stats();
+  for(const step of [c=>w.step(c),c=>t.step(c)]){
+    for(const extra of ['extra',Symbol('extra')]){
+      let enumerations=0;
+      const c=new Proxy([...NEUTRAL],{
+        ownKeys(a){enumerations++;return [...Reflect.ownKeys(a),extra];},
+        get(){throw Error('unexpected property read');}
+      });
+      assert.throws(()=>step(c),/invalid tick command/);
+      assert.equal(enumerations,1);
+      assert.deepEqual(w.snapshot(),before);assert.deepEqual(t.stats(),stats);
+      assert.equal(t.faulted,false);
+    }
+  }
+  let keys=0,descriptors=0;
+  const valid=new Proxy([...NEUTRAL],{
+    ownKeys(a){keys++;return Reflect.ownKeys(a).reverse();},
+    getOwnPropertyDescriptor(a,k){descriptors++;return Reflect.getOwnPropertyDescriptor(a,k);},
+    get(){throw Error('unexpected property read');}
+  });
+  assert.equal(t.step(valid),true);
+  assert.equal(keys,1);assert.equal(descriptors,11);
+  assert.deepEqual(verifyReplay(t.serialize()),w.snapshot());
+});
+test('profile URLs distinguish encoded baseline directory from containing candidate',()=>{
+  const root=resolve('candidate # research'),baseline=join(root,'Profile Runs %','fpsjs-gc-baseline-123');
+  const normalize=profileURLNormalizer(baseline,root);
+  const uri=path=>pathToFileURL(path).href;
+  assert.equal(normalize(uri(join(baseline,'modules','proving-ground','index.js'))),'file://<baseline>/modules/proving-ground/index.js');
+  assert.equal(normalize(uri(join(root,'modules','proving-ground','index.js'))),'file://<candidate>/modules/proving-ground/index.js');
+  assert.equal(normalize(uri(join(baseline+'4','index.js'))),'file://<candidate>/Profile%20Runs%20%25/fpsjs-gc-baseline-1234/index.js');
+  const unrelated=uri(join(root+'-other','index.js'));
+  assert.equal(normalize(unrelated),unrelated);
+  assert.equal(normalize('node:internal/test'),'node:internal/test');
+  assert.equal(normalize(''),'');
 });
