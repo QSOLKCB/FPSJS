@@ -67,3 +67,18 @@ jobs:
           name: fpsjs-browser-evidence
           path: ${{ runner.temp }}/fpsjs-evidence
           if-no-files-found: ignore
+      - name: FPS-PERF-001 bounded SwiftShader observatory
+        env:
+          FPSJS_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python scripts/browser_perf.py --renderer swiftshader --frames 60 --warmup 20 --pairs 2 --trace-frames 60 --out "$RUNNER_TEMP/fpsjs-perf-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fpsjs-perf-evidence
+          path: |
+            ${{ runner.temp }}/fpsjs-perf-evidence/report.json
+            ${{ runner.temp }}/fpsjs-perf-evidence/replay.json
+            ${{ runner.temp }}/fpsjs-perf-evidence/trace.json
+            ${{ runner.temp }}/fpsjs-perf-evidence/SHA256SUMS
+          if-no-files-found: ignore

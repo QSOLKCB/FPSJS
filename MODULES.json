@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.1.1-candidate",
+  "release": "0.1.2-candidate",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
