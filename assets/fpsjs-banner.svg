@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 224" role="img" aria-labelledby="title desc">
+  <title id="title">FPSJS — The First-Person Foundry</title>
+  <desc id="desc">Ivory block lettering beside a perspective drawing of the foundry’s steel gantries and an amber signal coil.</desc>
+  <defs>
+    <linearGradient id="steel" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#17262a"/><stop offset="1" stop-color="#0a1418"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#71958e" stroke-opacity=".12"/>
+    </pattern>
+    <clipPath id="hall"><path d="M539 0h461v224H507z"/></clipPath>
+    <path id="arch" d="M-120 88V-56l22-22H98l22 22V88h-10V-51L94-67H-94l-16 16V88Z"/>
+    <path id="s" d="M0 13 13 0h53v16H18v12h36l12 12v21L53 74H0V58h48V45H12L0 33Z"/>
+  </defs>
+  <rect width="1000" height="224" rx="6" fill="url(#steel)"/>
+  <rect width="1000" height="224" rx="6" fill="url(#grid)"/>
+  <path d="M0 0h11v224H0z" fill="#e9ae5b"/>
+  <g clip-path="url(#hall)">
+    <path d="M488 0h512v224H488z" fill="#0d1b20"/>
+    <g fill="none" stroke="#41615e" stroke-width="1.6">
+      <path d="M490 0 809 109 1000 18M510 224l299-115 191 99M658 224l151-115 82 115M648 0l161 109L910 0"/>
+      <path d="M527 210h473M638 170h317M706 146h209M748 130h127" stroke="#34514f"/>
+    </g>
+    <g transform="translate(809 109)" fill="#223c40" stroke="#7ba59e" stroke-width="1.6">
+      <use href="#arch" transform="scale(1.86)"/>
+      <use href="#arch" transform="scale(1.12)"/>
+      <use href="#arch" transform="scale(.65)"/>
+      <use href="#arch" transform="scale(.38)"/>
+    </g>
+    <g fill="none" stroke="#e9ae5b" stroke-width="2">
+      <ellipse cx="809" cy="101" rx="11" ry="4"/>
+      <ellipse cx="809" cy="107" rx="13" ry="4"/>
+      <ellipse cx="809" cy="113" rx="11" ry="4"/>
+      <path d="M809 117v7m-8 0h16"/>
+    </g>
+    <path d="M675 48v-6l12-12h40m176 0h27l13 13" stroke="#78e0cd" stroke-width="3" fill="none"/>
+  </g>
+  <g transform="translate(54 48) skewX(-7)" fill="#f0eddb">
+    <path d="M0 0h66v16H19v15h37v16H19v27H0Z"/>
+    <path fill-rule="evenodd" transform="translate(78)" d="M0 0h52l14 13v25L53 51H19v23H0Zm19 16v19h28l2-2V18l-2-2Z"/>
+    <use href="#s" x="157"/>
+    <path transform="translate(236)" d="M16 0h50v57L49 74H9L0 65V53h18v5h24l5-5V16H16Z"/>
+    <use href="#s" x="315"/>
+  </g>
+  <path d="M54 145h375" stroke="#66837f"/>
+  <text x="52" y="180" fill="#91dfd2" font-family="Arial, sans-serif" font-size="25" font-weight="700" letter-spacing="3">THE FIRST-PERSON FOUNDRY</text>
+</svg>

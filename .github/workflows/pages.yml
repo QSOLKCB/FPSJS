@@ -1,0 +1,71 @@
+name: Jekyll Pages
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Stage the offline runtime and Jekyll sources
+        run: |
+          python scripts/package_site.py "$RUNNER_TEMP/fpsjs-site"
+          cp -R "$RUNNER_TEMP/fpsjs-site" pages-source
+          cp -R pages/. pages-source/
+          mkdir pages-source/_includes
+          mv pages-source/docs/SDK.md pages-source/_includes/sdk.md
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: pages-source
+          destination: _site
+      - name: Verify the published runtime and rendered SDK guide
+        run: |
+          cp docs/SDK.md _site/docs/SDK.md
+          python - <<'PY'
+          import filecmp
+          import os
+          from pathlib import Path
+
+          package = Path(os.environ["RUNNER_TEMP"]) / "fpsjs-site"
+          site = Path("_site")
+          for source in package.rglob("*"):
+              if source.is_file():
+                  target = site / source.relative_to(package)
+                  if not target.is_file() or not filecmp.cmp(source, target, shallow=False):
+                      raise SystemExit(f"Missing or changed runtime file: {target}")
+          guide = (site / "docs/SDK.html").read_text()
+          if "<h1" not in guide or "Signal Station" not in guide or "{% include" in guide:
+              raise SystemExit("Jekyll did not render the SDK guide")
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

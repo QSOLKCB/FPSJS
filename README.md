@@ -1,4 +1,4 @@
-# FPSJS — The First-Person Foundry
+<h1><img src="assets/fpsjs-banner.svg" alt="FPSJS — The First-Person Foundry"></h1>
 
 **Native JavaScript. Advanced rendering. Deterministic gameplay.**
 
@@ -8,7 +8,7 @@ FPSJS is a 3D PureJS companion engine for first-person games, from textured retr
 
 **QSOL-IMC — THIS IS NOT A PRODUCT. THIS IS INDEPENDENCE.**
 
-[Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Agent instructions](AGENTS.md) · [Reference register](docs/REFERENCES.md) · [Bootstrap mission](docs/FPS_BOOTSTRAP_001.md) · [GitHub Pages](https://qsolkcb.github.io/FPSJS/)
+[Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Agent instructions](AGENTS.md) · [Reference register](docs/REFERENCES.md) · [Bootstrap mission](docs/FPS_BOOTSTRAP_001.md) · [Play on GitHub Pages](https://qsolkcb.github.io/FPSJS/) · [Online SDK guide](https://qsolkcb.github.io/FPSJS/docs/SDK.html)
 
 ## Status
 
@@ -21,7 +21,7 @@ FPSJS is a 3D PureJS companion engine for first-person games, from textured retr
 | [Local Foundry](foundry/) | Place reusable assets on the floor plan, edit their geometry and materials, check routes and play the result. |
 | [Host adapters](docs/SDK.md#opt-in-host-adapters) | Convert a compiled Boomer-Shooter arena or an AFTER//ZERO sector into an editable scene. |
 
-Serve a checkout with `uv run --no-project python -m http.server 8000 --bind 127.0.0.1` and open `http://127.0.0.1:8000/`. To distribute just the runtime, run `uv run --no-project python scripts/package_site.py ../fpsjs-site` with a fresh destination.
+Serve a checkout with `uv run --no-project python -m http.server 8000 --bind 127.0.0.1` and open `http://127.0.0.1:8000/`. To distribute just the runtime, run `uv run --no-project python scripts/package_site.py ../fpsjs-site` with a fresh destination. GitHub Pages builds that same package with Jekyll and renders the SDK guide as HTML. Pull requests build a preview artifact. Merging to `main` publishes the site.
 
 [Proving Ground](demos/proving-ground/) offers a stationary target range and a [Relay Drill](demos/proving-ground/?drill=relay) with three mobile training drones. Both support 60 Hz simulation and local replay export and verification. Select **Spatial sound** before play to hear the floor change from steel to stone as you step off the central walkway. The pause menu also lets you switch impact effects, fog and bloom on or off.
 
