@@ -32,14 +32,16 @@ jobs:
           destination: _site
       - name: Verify the published runtime and rendered SDK guide
         run: |
-          cp docs/SDK.md _site/docs/SDK.md
+          # The Jekyll container owns its output. Assemble the final artifact as the runner.
+          cp -R _site "$RUNNER_TEMP/fpsjs-publish"
+          cp docs/SDK.md "$RUNNER_TEMP/fpsjs-publish/docs/SDK.md"
           python - <<'PY'
           import filecmp
           import os
           from pathlib import Path
 
           package = Path(os.environ["RUNNER_TEMP"]) / "fpsjs-site"
-          site = Path("_site")
+          site = package.parent / "fpsjs-publish"
           for source in package.rglob("*"):
               if source.is_file():
                   target = site / source.relative_to(package)
@@ -51,7 +53,7 @@ jobs:
           PY
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: _site
+          path: ${{ runner.temp }}/fpsjs-publish
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
