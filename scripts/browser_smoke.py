@@ -25,12 +25,14 @@ def run(site, out):
                 # Counters survive the actual same-origin navigation.
                 page.add_init_script("""(() => {
                     const counts = Object.create(null);
-                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram']) {
+                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram',
+                                        'createTexture','deleteTexture','createFramebuffer','deleteFramebuffer',
+                                        'createRenderbuffer','deleteRenderbuffer']) {
                         counts[name] = 0;
                         const original = WebGLRenderingContext.prototype[name];
                         WebGLRenderingContext.prototype[name] = function(...args) {
                             const result = original.apply(this,args);
-                            counts[name]++;
+                            if (name.startsWith('create') ? result : args[0]) counts[name]++;
                             return result;
                         };
                     }
@@ -53,6 +55,10 @@ def run(site, out):
                 page.wait_for_load_state("load")
                 try:
                     page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'", timeout=10000)
+                    assert page.locator("#view").get_attribute("data-fx") == "bloom"
+                    page.locator("#fx").uncheck()
+                    assert page.locator("#view").get_attribute("data-fx") == "classic"
+                    page.locator("#fx").check()
                     page.evaluate("""() => {
                         if (!window.__fpsjsGLCounts) throw new Error('GL instrumentation missing');
                         addEventListener('pagehide', e => {
@@ -191,8 +197,11 @@ def run(site, out):
                 page.wait_for_function("document.pointerLockElement === null")
                 page.goto(origin + "/")
                 counts = page.evaluate("JSON.parse(sessionStorage.getItem('fpsjs-cleanup'))")
-                assert counts == {"createBuffer": 4, "deleteBuffer": 4,
-                                  "createProgram": 1, "deleteProgram": 1,
+                assert counts == {"createBuffer": 7, "deleteBuffer": 7,
+                                  "createProgram": 2, "deleteProgram": 2,
+                                  "createTexture": 1, "deleteTexture": 1,
+                                  "createFramebuffer": 1, "deleteFramebuffer": 1,
+                                  "createRenderbuffer": 1, "deleteRenderbuffer": 1,
                                   "persisted": "false"}, counts
                 assert not errors, errors
                 assert not external, external

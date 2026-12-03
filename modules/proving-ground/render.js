@@ -2,6 +2,8 @@
 import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
 import {BoxVertexStream} from '../../vendor/vanillajs/modules/render-packing/index.js';
 import {SOLIDS,TARGETS} from './index.js';
+import {ImpactMeshes} from '../fx/impacts.js';
+import {BloomComposite} from '../fx/composite.js';
 
 // Renderer receives simulation-owned data read-only. Geometry is uploaded once.
 export class GroundView{
@@ -29,15 +31,25 @@ export class GroundView{
     });
     this.options={fog:.009,fov:1.15,resolution:1};this.disposed=false;
   }
-  draw(world){
+  draw(world,effects=null){
     if(this.disposed)return;
+    if(effects&&!this.impacts){
+      this.impacts=new ImpactMeshes(this.renderer);
+      try{this.bloom=new BloomComposite(this.renderer.gl);}
+      catch{this.bloom=null;} // Direct rendering still supports fog and impacts.
+    }
+    this.options.fog=effects ? .035 : .009;
     this.options.fov=world.view.fov;
     this.renderer.begin(world.origin,world.aim.orientation,this.options);
+    const composite=effects&&this.bloom?.begin();
+    this.fxProfile=effects?(composite?'bloom':'direct'):'classic';
     this.renderer.draw(this.staticMesh);
     // Combat3D sorts actor IDs; target order is stable by id.
     for(let i=0;i<this.targets.length;i++)if(world.state.actors[i+1].health>0)this.renderer.draw(this.targets[i]);
+    if(effects)this.impacts.draw(effects);
+    if(composite)this.bloom.present(this.renderer);
   }
-  dispose(){if(!this.disposed){this.disposed=true;this.renderer.dispose();}}
+  dispose(){if(!this.disposed){this.disposed=true;this.bloom?.dispose();this.renderer.dispose();}}
 }
 export class FrameSamples{
   constructor(capacity=240){if(!Number.isSafeInteger(capacity)||capacity<1||capacity>4096)throw new RangeError('capacity');this.data=new Float64Array(capacity);this.scratch=new Float64Array(capacity);this.count=0;this.next=0;}

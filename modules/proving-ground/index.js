@@ -58,6 +58,7 @@ export class ProvingGround{
     // Owned scratch records are never published as snapshots.
     this.#timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
     this.#feelInput={actor:'player',origin:this.origin,timer:this.#timerInput,reload:false};
+    this.events=[]; // Last accepted Combat3D tick, for presentation consumers.
     this.summary={shot:false,hit:false,damage:0,reloading:false};this.aim=this.feel.aim();this.view=this.feel.presentation();
   }
   // Actor rows are sorted; additional actors may precede the player.
@@ -83,7 +84,7 @@ export class ProvingGround{
     this.feel.setADS(!!c[9]);if(c[7])this.feel.trigger();
     this.#copyTimer(this.#timerInput);this.#feelInput.reload=!!c[8];
     this.commands[0]=this.feel.step(this.#feelInput);
-    const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
+    const events=this.combat.step(this.commands);this.events=events;this.state=this.combat.snapshot();
     const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.#playerTimer().reloadRemaining>0;
     for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}
     this.feel.confirm(s);this.view=this.feel.presentation();

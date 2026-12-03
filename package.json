@@ -2,7 +2,7 @@
   "name": "fpsjs",
   "private": true,
   "type": "module",
-  "version": "0.1.2",
+  "version": "0.7.0",
   "scripts": {
     "test": "node --test tests/*.test.js"
   }

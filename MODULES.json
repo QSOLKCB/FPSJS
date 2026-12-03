@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.1.2-candidate",
+  "release": "0.7.0-candidate",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -20,6 +20,16 @@
     "proving-ground-replay-log": {
       "entry": "modules/proving-ground/replay-log.js",
       "environment": "pure-js",
+      "status": "experimental"
+    },
+    "impact-effects": {
+      "entry": "modules/fx/impacts.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "bloom-composite": {
+      "entry": "modules/fx/composite.js",
+      "environment": "browser-webgl1",
       "status": "experimental"
     }
   },
