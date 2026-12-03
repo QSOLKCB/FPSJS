@@ -12,7 +12,7 @@ FPSJS is a 3D PureJS companion engine for first-person games, from textured retr
 
 ## Status
 
-**v1.0.0 review candidate · THE FIRST-PERSON REVOLUTION.** Play Signal Station, restore its three relays and extract. Its public ES module SDK and the authoring tools run from the same offline package. [SDK quickstart and format](docs/SDK.md)
+**v1.0.0 · THE FIRST-PERSON REVOLUTION.** Play Signal Station, restore its three relays and extract. Its public ES module SDK and the authoring tools run from the same offline package. [SDK quickstart and format](docs/SDK.md)
 
 | Open locally | What you can do |
 | --- | --- |

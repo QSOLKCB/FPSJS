@@ -1,6 +1,6 @@
 # FPSJS development roadmap
 
-The v0.1–v0.9 work is integrated on main. The v1.0.0 review candidate implements the five remaining milestones. Its playable reference, native viewer, local authoring workflow and supported host contracts are documented in the [SDK guide](docs/SDK.md). Owner acceptance and release tagging follow review.
+The v0.1–v0.9 work is integrated on main. FPSJS v1.0.0 implements the five remaining milestones. Its playable reference, native viewer, local authoring workflow and supported host contracts are documented in the [SDK guide](docs/SDK.md). Owner acceptance and release tagging follow review.
 
 | Candidate | Mission | Acceptance direction |
 | --- | --- | --- |
