@@ -3,7 +3,7 @@ import {signalStation,readScene,SignalMission,HybridView,GroundClock,orientation
 import {PREVIEW_KEY,saveFile} from '../../modules/hybrid/local-files.js';
 
 const $=id=>document.getElementById(id),canvas=$('view'),clock=new GroundClock(),held=new Set();
-let source,mission,view,active=false,previous=0,frame=0,lookX=0,lookY=0,use=0,request=0;
+let source,mission,view,active=false,previous=0,frame=0,lookX=0,lookY=0,use=0,request=0,captureRequest=0;
 const report=s=>{$('status').textContent=s;};
 function hud(){
   if(!mission)return;
@@ -28,7 +28,7 @@ function draw(){
   view.setRelays(s.mask);view.draw([s.position[0],1.59,s.position[1]],orientation(s.yaw,s.pitch),$('mode').value);
 }
 function pause(){
-  active=false;clock.setPaused(true);held.clear();lookX=lookY=use=0;
+  captureRequest++;active=false;clock.setPaused(true);held.clear();lookX=lookY=use=0;
   cancelAnimationFrame(frame);if(document.pointerLockElement===canvas)document.exitPointerLock();hud();
 }
 function tick(){
@@ -58,7 +58,16 @@ function graphics(){
 }
 $('play').onclick=()=>active?pause():start();
 $('restart').onclick=()=>{if(source)reset();};
-$('capture').onclick=async()=>{start();try{await canvas.requestPointerLock();}catch{report('Mouse capture unavailable. Arrow keys turn the view.');}};
+$('capture').onclick=async()=>{
+  start();if(!active||document.pointerLockElement===canvas)return;
+  const token=++captureRequest;
+  try{
+    await canvas.requestPointerLock();
+    if(!active&&document.pointerLockElement===canvas)document.exitPointerLock();
+  }catch{
+    if(token===captureRequest&&active&&document.pointerLockElement!==canvas)report('Mouse capture unavailable. Arrow keys turn the view.');
+  }
+};
 $('save').onclick=()=>{if(mission)saveFile('signal-station-run.json',mission.save());};
 $('replay').onchange=async e=>{
   const token=++request,file=e.target.files[0];e.target.value='';if(!file)return;
@@ -75,7 +84,10 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>held.delete(e.code));
 document.addEventListener('mousemove',e=>{if(active&&document.pointerLockElement===canvas){lookX-=e.movementX*.5;lookY-=e.movementY*.5;}});
-document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&active)pause();});
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement===canvas){if(!active)document.exitPointerLock();}
+  else if(active)pause();
+});
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 canvas.addEventListener('blur',()=>{held.clear();lookX=lookY=use=0;});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();view?.dispose();view=null;hud();report('Graphics context lost. Mission paused.');});

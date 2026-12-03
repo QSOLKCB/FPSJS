@@ -113,6 +113,27 @@ def check_sdk(page, origin, out):
 
     page.get_by_role("link", name="Signal Station").click()
     text_is("#objective", "0/3 relays")
+    # A pointer-lock request can settle after blur/context loss has paused play.
+    # Delay that request deterministically and require the late lock to be released.
+    capture_race = page.evaluate("""async () => {
+      const canvas=document.querySelector('#view'),button=document.querySelector('#capture');
+      let finish,locked=null,exits=0;
+      Object.defineProperty(canvas,'requestPointerLock',{configurable:true,value:()=>new Promise(resolve=>{finish=resolve;})});
+      Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>locked});
+      Object.defineProperty(document,'exitPointerLock',{configurable:true,value:()=>{
+        exits++;locked=null;document.dispatchEvent(new Event('pointerlockchange'));
+      }});
+      try {
+        button.click();window.dispatchEvent(new Event('blur'));
+        locked=canvas;document.dispatchEvent(new Event('pointerlockchange'));finish();
+        await Promise.resolve();await Promise.resolve();
+        return {exits,locked:document.pointerLockElement===canvas,
+                paused:document.querySelector('#phase').textContent.startsWith('Paused')};
+      } finally {
+        delete canvas.requestPointerLock;delete document.pointerLockElement;delete document.exitPointerLock;
+      }
+    }""")
+    assert capture_race == {"exits": 1, "locked": False, "paused": True}, capture_race
     page.screenshot(path=str(out / "signal-station.png"))
     page.locator("#mode").select_option("mesh")
     page.locator("#play").click()
@@ -159,5 +180,6 @@ def check_sdk(page, origin, out):
     text_is("#status", f"Verified {final_state['ticks']} ticks · extracted")
     page.screenshot(path=str(out / "signal-station-clear.png"))
     return {"referenceExtractionTicks": final_state["ticks"], "compositing": pixels, "cloudImport": True, "editorRoundTrip": True, "hostImports": 2,
+            "latePointerLockReleased": True,
             "customExtractionTicks": json.loads(run.read_text())["result"]["ticks"],
             "stationReplayTicks": state["ticks"], "contextRestoredIdenticalRun": True}
