@@ -12,7 +12,7 @@ FPSJS is a 3D PureJS companion engine for first-person games, from textured retr
 
 ## Status
 
-The reference game is available locally and on Pages. [Proving Ground](demos/proving-ground/) is an original playable target range with fixed 60 Hz combat, local replay verification and retained WebGL geometry. See [implementation and limitations](docs/BOOTSTRAP_IMPLEMENTATION.md). The current v0.2.0 candidate adds selectable flat and textured rendering.
+The reference game is available locally and on Pages. [Proving Ground](demos/proving-ground/) is an original playable target range with fixed 60 Hz combat, local replay verification and retained WebGL geometry. See [implementation and limitations](docs/BOOTSTRAP_IMPLEMENTATION.md). The v0.3.0 candidate adds baked lightmaps, directional lighting and live cast shadows.
 
 FPSJS is independently developed and released. [VANILLAJS](https://github.com/QSOLKCB/VANILLAJS) remains unchanged. The first pinned dependency is its v3.5.0 release, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`. No floating main, CDN imports or compulsory framework.
 
@@ -34,4 +34,4 @@ Apache-2.0. Preserve the existing LICENSE. Third-party source and assets require
 
 **FPS-PERF-001 candidate:** [Performance Observatory](docs/FPS_PERF_001.md) adds controlled browser A/B trials, RAF distributions, separately traced GC observations and sealed exact-head receipts. Native GPU characterization is local and opt-in; CI uses observed SwiftShader. No performance improvement is asserted.
 
-[Procedural materials and A/B evidence](docs/MATERIAL_001.md) covers the eight built-in surfaces and the packaged browser comparison. Press **V** in the range to switch profiles at the current pose.
+[Procedural materials and A/B evidence](docs/MATERIAL_001.md) covers the eight built-in surfaces and the packaged browser comparison. Press **V** in the range to switch profiles at the current pose. [Lighting and measured cost](docs/LIGHT_001.md) describes the five profiles, the offline lightmap bake and the paired browser measurements.

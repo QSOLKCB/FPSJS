@@ -11,6 +11,8 @@ FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
          "demos/proving-ground/index.html", "demos/proving-ground/app.js",
          "modules/proving-ground/index.js", "modules/proving-ground/render.js",
          "modules/proving-ground/scene.js", "modules/materials/index.js", "modules/materials/pass.js",
+         "modules/materials/program.js", "modules/lighting/index.js", "modules/lighting/resources.js",
+         "modules/lighting/range-lightmap.js",
          "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js")
 
 

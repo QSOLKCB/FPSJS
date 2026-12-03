@@ -25,7 +25,8 @@ def run(site, out):
                 # Counters survive the actual same-origin navigation.
                 page.add_init_script("""(() => {
                     const counts = Object.create(null);
-                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram','createTexture','deleteTexture']) {
+                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram','createTexture','deleteTexture',
+                                        'createFramebuffer','deleteFramebuffer','createRenderbuffer','deleteRenderbuffer']) {
                         counts[name] = 0;
                         const original = WebGLRenderingContext.prototype[name];
                         WebGLRenderingContext.prototype[name] = function(...args) {
@@ -61,7 +62,11 @@ def run(site, out):
                             }));
                         });
                     }""")
-                    assert page.locator("#profile").input_value() == "material"
+                    assert page.locator("#profile").input_value() == "baked"
+                    for value in ("lit", "shadow", "baked"):
+                        page.locator("#profile").select_option(value)
+                        assert page.locator("#profile").input_value() == value
+                        assert page.evaluate("document.querySelector('canvas').getContext('webgl').getError()") == 0
                     page.locator("#profile").select_option("flat")
                     assert page.locator("#profile-name").inner_text() == "Flat colour"
                     page.get_by_role("button", name="Play without capture").click()
@@ -196,12 +201,82 @@ def run(site, out):
                 page.wait_for_function("document.pointerLockElement === null")
                 page.goto(origin + "/")
                 counts = page.evaluate("JSON.parse(sessionStorage.getItem('fpsjs-cleanup'))")
-                assert counts == {"createBuffer": 5, "deleteBuffer": 5,
-                                  "createProgram": 2, "deleteProgram": 2,
-                                  "createTexture": 1, "deleteTexture": 1,
+                assert counts == {"createBuffer": 6, "deleteBuffer": 6,
+                                  "createProgram": 6, "deleteProgram": 6,
+                                  "createTexture": 3, "deleteTexture": 3,
+                                  "createFramebuffer": 1, "deleteFramebuffer": 1,
+                                  "createRenderbuffer": 1, "deleteRenderbuffer": 1,
                                   "persisted": "false"}, counts
                 assert not errors, errors
                 assert not external, external
+
+                page.goto(origin + "/demos/proving-ground/")
+                page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'")
+                # Reject an unsupported shadow framebuffer transactionally.
+                page.evaluate("""() => {
+                    const gl = document.querySelector('#view').getContext('webgl');
+                    const check = gl.checkFramebufferStatus;
+                    gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_UNSUPPORTED;
+                    try {
+                        const select = document.querySelector('#profile');
+                        select.value = 'shadow';
+                        select.dispatchEvent(new Event('change'));
+                    } finally { gl.checkFramebufferStatus = check; }
+                }""")
+                assert page.locator("#profile").input_value() == "baked"
+                assert "shadow framebuffer incomplete" in page.locator("#status").inner_text()
+                assert page.locator("#fallback").is_enabled()
+                page.locator("#profile").select_option("shadow")
+                assert page.locator("#profile").input_value() == "shadow"
+                page.evaluate("""() => {
+                    const gl = document.querySelector('#view').getContext('webgl');
+                    window.restoreTestContext = gl.getExtension('WEBGL_lose_context');
+                    window.restoreTestContext.loseContext();
+                }""")
+                page.wait_for_function("document.querySelector('#view').dataset.renderer === 'lost'")
+                assert page.locator("#fallback").is_disabled()
+                page.evaluate("window.restoreTestContext.restoreContext()")
+                page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'")
+                assert page.locator("#profile").input_value() == "shadow"
+                assert page.locator("#profile-name").inner_text() == "Directional light + shadows"
+                assert page.evaluate("document.querySelector('#view').getContext('webgl').getError()") == 0
+                assert not errors and not external, (errors, external)
+
+                page.goto(origin + "/")
+                shadow_pixels = page.evaluate("""async () => {
+                    const {GroundView} = await import('./modules/proving-ground/render.js');
+                    const {ProvingGround} = await import('./modules/proving-ground/index.js');
+                    const canvas = document.createElement('canvas');
+                    canvas.style.cssText = 'width:480px;height:270px';
+                    document.body.append(canvas);
+                    const view = new GroundView(canvas);
+                    const live = new ProvingGround();
+                    const cleared = {...live, state: {...live.state, actors: live.state.actors.map(
+                        a => a.id === 'target-0' ? {...a, health:0} : a)}};
+                    const gl = canvas.getContext('webgl');
+                    const sample = (profile, state) => {
+                        view.setProfile(profile);
+                        view.draw(state);
+                        const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+                        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                        if (gl.getError() !== gl.NO_ERROR) throw Error('shadow comparison GL error');
+                        return pixels;
+                    };
+                    try {
+                        const a = sample('lit', live), b = sample('lit', cleared);
+                        const c = sample('shadow', live), d = sample('shadow', cleared);
+                        let receivers = 0;
+                        for (let i = 0; i < a.length; i += 4) {
+                            // Ignore the target silhouette. A formerly shadowed receiver
+                            // must brighten when the caster disappears.
+                            if (a[i] === b[i] && a[i+1] === b[i+1] && a[i+2] === b[i+2] &&
+                                d[i] + d[i+1] + d[i+2] > c[i] + c[i+1] + c[i+2] + 6) receivers++;
+                        }
+                        return receivers;
+                    } finally { view.dispose(); canvas.remove(); }
+                }""")
+                assert shadow_pixels > 0, "clearing a target did not release a visible cast shadow"
+                assert not errors and not external, (errors, external)
 
                 # A genuine disabled-WebGL browser must not acquire pointer lock.
                 with_disabled_gl = p.chromium.launch(args=["--disable-webgl"])
@@ -226,7 +301,8 @@ def run(site, out):
                     "browser": browser.version, "renderer": gpu,
                     "pointerLockConfirmed": capture, "fallbackHit": True, "replayVerified": True,
                     "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
-                    "unavailableWebGLCaptureBlocked": True, "cleanup": counts,
+                    "unavailableWebGLCaptureBlocked": True, "shadowFallbackAndRestore": True,
+                    "releasedShadowReceiverPixels": shadow_pixels, "cleanup": counts,
                     "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()

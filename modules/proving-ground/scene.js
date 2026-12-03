@@ -5,11 +5,11 @@ import {SOLIDS, TARGETS} from './index.js';
 const box = (surface, center, size, color) => ({surface, center, size, color});
 
 export function rangeBoxes() {
-  const arena = SOLIDS.map(({id, box: {min, max}}) => {
+  const arena = SOLIDS.map(({id, box: {min, max}}, chart) => {
     const cover = id.startsWith('cover');
     const surface = id === 'floor' ? 'deck' : cover ? 'crate' : id === 'step' ? 'tread' : 'bulkhead';
     const color = id === 'floor' ? [.25, .31, .32] : cover ? [.48, .31, .18] : [.24, .36, .39];
-    return box(surface, min.map((v, i) => (v + max[i]) / 2), max.map((v, i) => v - min[i]), color);
+    return {...box(surface, min.map((v, i) => (v + max[i]) / 2), max.map((v, i) => v - min[i]), color), chart};
   });
   for (let z = -22; z <= 6; z += 4) {
     arena.push(box('signal', [-8.45, 2.3, z], [.04, .13, 2.8], [.16, .8, .73]));
@@ -32,4 +32,8 @@ export function rangeGeometry() {
     for (const {center, size, color} of boxes) stream.append(center, size, color);
     return {boxes, vertices: stream.view()};
   });
+}
+
+export function visibleMesh(world, index) {
+  return index === 0 || world.state.actors[index].health > 0;
 }

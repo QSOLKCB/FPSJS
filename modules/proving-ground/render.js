@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
 import {MaterialPass} from '../materials/pass.js';
-import {rangeGeometry} from './scene.js';
+import {rangeGeometry, visibleMesh} from './scene.js';
 
-export const RENDER_PROFILES = Object.freeze(['flat', 'material']);
+export const RENDER_PROFILES = Object.freeze(['flat', 'material', 'baked', 'lit', 'shadow']);
 
 export class GroundView {
   constructor(canvas, profile = 'flat') {
@@ -24,7 +24,10 @@ export class GroundView {
   setProfile(profile) {
     if (this.disposed) throw Error('disposed view');
     if (!RENDER_PROFILES.includes(profile)) throw RangeError('unknown render profile');
-    if (profile !== 'flat' && !this.materials) this.materials = new MaterialPass(this.renderer, this.geometry);
+    if (profile !== 'flat') {
+      if (!this.materials) this.materials = new MaterialPass(this.renderer, this.geometry);
+      this.materials.prepare(profile);
+    }
     this.profile = profile;
   }
 
@@ -32,14 +35,14 @@ export class GroundView {
     if (this.disposed) return;
     const pass = this.profile === 'flat' ? null : this.materials;
     if (pass) {
-      pass.begin(world);
+      pass.begin(world, this.profile, this.meshes);
     } else {
       this.options.fov = world.view.fov;
       this.renderer.begin(world.origin, world.aim.orientation, this.options);
     }
     // Mesh 0 is the arena. The following mesh IDs follow the stable actor order.
     for (let i = 0; i < this.meshes.length; i++) {
-      if (i && world.state.actors[i].health <= 0) continue;
+      if (!visibleMesh(world, i)) continue;
       if (pass) pass.draw(this.meshes[i], i);
       else this.renderer.draw(this.meshes[i]);
     }
