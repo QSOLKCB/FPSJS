@@ -12,6 +12,17 @@ FPSJS is a 3D PureJS companion engine for first-person games, from textured retr
 
 ## Status
 
+**v1.0.0 review candidate · THE FIRST-PERSON REVOLUTION.** Play Signal Station, restore its three relays and extract. Its public ES module SDK and the authoring tools run from the same offline package. [SDK quickstart and format](docs/SDK.md)
+
+| Open locally | What you can do |
+| --- | --- |
+| [Signal Station](demos/revolution/) | Play the reference mission, change mesh/splat display, export and verify a run. |
+| [Radiance viewer](demos/radiance/) | Orbit the original charge rings or open a local 32-byte-record Gaussian cloud. |
+| [Local Foundry](foundry/) | Place reusable assets on the floor plan, edit their geometry and materials, check routes and play the result. |
+| [Host adapters](docs/SDK.md#opt-in-host-adapters) | Convert a compiled Boomer-Shooter arena or an AFTER//ZERO sector into an editable scene. |
+
+Serve a checkout with `uv run --no-project python -m http.server 8000 --bind 127.0.0.1` and open `http://127.0.0.1:8000/`. To distribute just the runtime, run `uv run --no-project python scripts/package_site.py ../fpsjs-site` with a fresh destination.
+
 [Proving Ground](demos/proving-ground/) offers a stationary target range and a [Relay Drill](demos/proving-ground/?drill=relay) with three mobile training drones. Both support 60 Hz simulation and local replay export and verification. Select **Spatial sound** before play to hear the floor change from steel to stone as you step off the central walkway. The pause menu also lets you switch impact effects, fog and bloom on or off.
 
 The v0.7.0–v0.9.0 candidates implement FX-001, ACOUSTIC-001 and INTELLIGENCE-001 on the articulated range and lighting implementation. The relay drill has its own replay identity. Existing range recordings use the original stationary rules. [Range systems and verification](docs/RANGE_SYSTEMS.md) · [Bootstrap implementation](docs/BOOTSTRAP_IMPLEMENTATION.md)
@@ -20,7 +31,7 @@ The v0.6.0 candidate has two playable courses. Train in the original Proving Gro
 
 FPSJS is independently developed and released. [VANILLAJS](https://github.com/QSOLKCB/VANILLAJS) remains unchanged. The first pinned dependency is its v3.5.0 release, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`. No floating main, CDN imports or compulsory framework.
 
-## What we intend to build
+## Design goals
 
 - Classic textured low-poly, enhanced lit mesh, cinematic and experimental radiance rendering capabilities.
 - Detailed viewmodels, articulated actors, environmental audio and reusable FPS intelligence.

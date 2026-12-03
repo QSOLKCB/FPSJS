@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from drill_smoke import check_drill
+from sdk_smoke import check_sdk
 
 
 def exercise_basin(page, origin, out):
@@ -392,6 +393,7 @@ def run(site, out):
                 fixture = Path(__file__).resolve().parents[1] / "tests/browser/presentation.js"
                 presentation = page.evaluate(fixture.read_text())
                 drill = check_drill(page, origin, out)
+                sdk = check_sdk(page, origin, out)
                 assert not errors and not external, (errors, external)
                 (out / "report.json").write_text(json.dumps({
                     "browser": browser.version, "renderer": gpu,
@@ -399,7 +401,7 @@ def run(site, out):
                     "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
                     "unavailableWebGLCaptureBlocked": True, "shadowFallbackAndRestore": True,
                     "releasedShadowReceiverPixels": shadow_pixels, "cleanup": counts,
-                    "presentation": presentation, "relayDrill": drill, "shotAndImpactCues": cue_starts, "scene": scene, "externalRequests": external, "pageErrors": errors
+                    "sdk": sdk, "presentation": presentation, "relayDrill": drill, "shotAndImpactCues": cue_starts, "scene": scene, "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()
         finally:

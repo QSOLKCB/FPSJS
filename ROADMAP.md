@@ -1,6 +1,6 @@
 # FPSJS development roadmap
 
-Implementation status: FPS-PERF-001 is on main. The preceding candidates provide [materials](docs/MATERIAL_001.md) and [lighting](docs/LIGHT_001.md). VIEWMODEL-001, ACTOR-001 and WORLD-001 are implemented together in the [v0.6.0 scene candidate](docs/SCENE_MILESTONES.md). Release acceptance requires exact-head evidence, review and owner approval. No dates or performance measurements are promised.
+The v0.1–v0.9 work is integrated on main. The v1.0.0 review candidate implements the five remaining milestones. Its playable reference, native viewer, local authoring workflow and supported host contracts are documented in the [SDK guide](docs/SDK.md). Owner acceptance and release tagging follow review.
 
 | Candidate | Mission | Acceptance direction |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Implementation status: FPS-PERF-001 is on main. The preceding candidates provide
 | v0.13.0 | INTEROP-001 | Opt-in adapters for Boomer-Shooter and AFTER//ZERO |
 | v1.0.0 | THE FIRST-PERSON REVOLUTION | Reviewed SDK and reference game |
 
-Run an early small radiance feasibility spike in parallel with MATERIAL/LIGHT design, without making the standard mesh runtime depend on it. Investigate asset sizes, sort costs, depth interop, GPU memory, offline operation and licensed sample availability.
+The experimental radiance path has a bounded original sample, an 8,192-kernel cap and a shared-depth browser check. The Proving Ground renderer continues to run independently. Native GPU cost and captured-scene quality remain open measurements.
 
 The moving Relay Drill builds on the articulated world and lighting candidates. [FX, audio and encounter controls](docs/RANGE_SYSTEMS.md)
 
