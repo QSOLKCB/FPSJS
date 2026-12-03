@@ -8,6 +8,9 @@ import {RANGE,BASIN} from '../modules/proving-ground/courses.js';
 import {MeshAtlas,MeshPainter} from '../modules/proving-ground/mesh.js';
 import {buildViewmodels,drawViewmodel} from '../modules/proving-ground/viewmodel.js';
 import {ActorDisplay} from '../modules/proving-ground/actors.js';
+import {arenaBoxes,packBoxes} from '../modules/proving-ground/scene.js';
+import {BASIN_CHART_SIZE,MAP_SIZE,lightingVertices,decodeLightmap,lightProjection} from '../modules/lighting/index.js';
+import {BASIN_LIGHTMAP} from '../modules/lighting/basin-lightmap.js';
 import {RangeEnvironment} from '../modules/proving-ground/environment.js';
 
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
@@ -174,4 +177,43 @@ test('basin route climbs six terraces, passes under the viaduct, then takes the 
   recording.format='unknown';
   assert.throws(()=>verifyReplay(JSON.stringify(recording)),/header/);
   assert.throws(()=>new ProvingGround('unknown'),/unknown course/);
+});
+
+test('Basin baked charts and the shadow volume cover its higher deck and structures',()=>{
+  const structure=packBoxes(arenaBoxes(BASIN));
+  const light=lightingVertices({...structure,chartSize:BASIN_CHART_SIZE});
+  const charted=structure.boxes.filter(row=>row.chart!==undefined);
+  const pixels=decodeLightmap(BASIN_LIGHTMAP), projection=lightProjection(32);
+  assert.equal(charted.length,BASIN.solids.length);
+  const charts=new Set();
+  for (let b=0; b<charted.length; b++) for (let f=0; f<6; f++) {
+    const offset=(b*36+f*6)*6;
+    const [u,v,valid]=light.slice(offset+3,offset+6);
+    assert.ok(u>0 && u<1 && v>0 && v<1 && valid===1);
+    charts.add(Math.floor(u*MAP_SIZE/BASIN_CHART_SIZE)+','+Math.floor(v*MAP_SIZE/BASIN_CHART_SIZE));
+    for (let row=0; row<3; row++) {
+      const position=structure.vertices;
+      const clip=projection[12+row]+projection[row]*position[offset]+projection[4+row]*position[offset+1]+projection[8+row]*position[offset+2];
+      assert.ok(Math.abs(clip)<1);
+    }
+  }
+  assert.equal(charts.size,6*charted.length);
+  assert.ok(pixels.includes(0) && pixels.some(v=>v>150));
+});
+
+test('all three Basin actors can be cleared with confirmed shots from the spawn',()=>{
+  const w=new ProvingGround(BASIN.id);
+  w.step();
+  for (const [x,y,z] of BASIN.targets) {
+    const dx=x-w.origin[0], dz=z-w.origin[2];
+    w.step(cmd({2:Math.atan2(-dx,-dz)-w.aim.yaw,
+      3:Math.atan2(y+1.6-w.origin[1],Math.hypot(dx,dz))-w.aim.pitch}));
+    for (let shot=0; shot<2; shot++) {
+      w.step(cmd({7:1}));
+      for (let t=0; t<18 && !w.complete; t++) w.step();
+    }
+  }
+  assert.equal(w.remaining,0);
+  assert.equal(w.shots,6);
+  assert.equal(w.hits,6);
 });

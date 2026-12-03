@@ -11,7 +11,7 @@
   <canvas id="view" tabindex="0" aria-label="First-person range view"></canvas>
   <div class="hud">
     <div class="panel"><span class="eyebrow" id="course-name">PROVING GROUND</span><br><span id="targets">Targets: 3</span><br><span id="score">Hits: 0 / Shots: 0</span></div>
-    <div class="panel right"><span id="ammo">8 / 48</span><br><span id="clock">00:00</span><br><span id="profile-name">Procedural materials</span><br><span id="perf">Frame samples: 0</span></div>
+    <div class="panel right"><span id="ammo">8 / 48</span><br><span id="clock">00:00</span><br><span id="profile-name">Baked lightmaps</span><br><span id="perf">Frame samples: 0</span></div>
   </div>
   <div class="cross" id="cross" aria-hidden="true">+</div>
   <div class="panel bottom">WASD · SHIFT · SPACE · C · R · F · RMB · ESC</div>
@@ -20,7 +20,7 @@
       <h1 id="heading">PROVING GROUND</h1>
       <p>Clear three relay automatons. Move with WASD and look with the mouse or arrows. Fire with F or left click, reload with R, and aim with Q or right click. Shift sprints, Space jumps, C crouches and Escape pauses. V cycles visual profiles.</p>
       <div class="setup">
-        <label>Visual profile <select id="profile"><option value="flat">Flat colour</option><option value="material" selected>Procedural materials</option></select></label>
+        <label>Visual profile <select id="profile"><option value="flat">Flat colour</option><option value="material">Procedural materials</option><option value="baked" selected>Baked lightmaps</option><option value="lit">Directional light</option><option value="shadow">Directional light + shadows</option></select></label>
         <label>Weapon model <select id="model"><option value="press">Forge Press</option><option value="fork">Tuning Fork</option></select></label>
         <label>Terrain detail <select id="detail"><option value="auto">Automatic</option><option value="fine">Fine</option><option value="coarse">Coarse</option></select></label>
         <label><input type="checkbox" id="regions"> Show hit regions</label>

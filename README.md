@@ -35,3 +35,5 @@ Apache-2.0. Preserve the existing LICENSE. Third-party source and assets require
 **FPS-PERF-001 candidate:** [Performance Observatory](docs/FPS_PERF_001.md) adds controlled browser A/B trials, RAF distributions, separately traced GC observations and sealed exact-head receipts. Native GPU characterization is local and opt-in; CI uses observed SwiftShader. No performance improvement is asserted.
 
 [Procedural materials and A/B evidence](docs/MATERIAL_001.md) covers the eight built-in surfaces and the packaged browser comparison. Press **V** in the range to switch profiles at the current pose.
+
+[Procedural materials and A/B evidence](docs/MATERIAL_001.md) covers the eight built-in surfaces and the packaged browser comparison. Press **V** in the range to switch profiles at the current pose. [Lighting and measured cost](docs/LIGHT_001.md) describes the five profiles, the offline lightmap bake and the paired browser measurements.

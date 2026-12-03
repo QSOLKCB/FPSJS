@@ -46,6 +46,11 @@
       "entry": "modules/proving-ground/environment.js",
       "environment": "pure-js",
       "status": "experimental"
+    },
+    "lighting": {
+      "entry": "modules/lighting/index.js",
+      "environment": "pure-js",
+      "status": "experimental"
     }
   },
   "vendor": "vendor/vanillajs/manifest.json"

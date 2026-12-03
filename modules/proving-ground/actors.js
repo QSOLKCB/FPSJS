@@ -65,7 +65,7 @@ export class ActorDisplay {
     return pose.regions;
   }
 
-  draw(p, world, showRegions) {
+  draw(p, world, showRegions, shadow=false) {
     const mesh=this.mesh;
     for (const actor of world.state.actors) {
       if (actor.id==='player' || actor.health<=0) continue;
@@ -90,7 +90,7 @@ export class ActorDisplay {
             p.pop();
           }
         }
-        if (hit) {
+        if (hit && !shadow) {
           p.push(0,part==='head' ? -.12 : .28,.487,0,0,0,.4+.6*impulse,1,1);
           p.draw(mesh.pulse);
           p.pop();

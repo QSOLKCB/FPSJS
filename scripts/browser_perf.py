@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "11bfd6d0b35bfda89a22a957b32795055bd393976f395c82cabb09af99b05ac5"
 MAX_TRACE = 32 * 1024 * 1024
-PROFILE_PAIRS = (("flat", "material"),)
+PROFILE_PAIRS = (("flat", "material"), ("material", "baked"), ("material", "lit"), ("lit", "shadow"))
 
 
 def git(*args):
@@ -85,6 +85,7 @@ def trace_trial(browser, page, execute, out):
 
 
 def profile_evidence(page, url, execute, pairs, reference, gpu, out):
+    from perf_metrics import distribution
     comparisons, pixels, image_names = [], {}, []
     for a, b in PROFILE_PAIRS:
         trials, deltas = [], []
@@ -98,6 +99,9 @@ def profile_evidence(page, url, execute, pairs, reference, gpu, out):
                 canvas = result["canvas"]
                 if (canvas["width"], canvas["height"], canvas["dpr"]) != (960, 540, 1):
                     raise ValueError("profile comparison viewport changed")
+                if len(result["drawAndReadbackMs"]) != 8:
+                    raise ValueError("unexpected completed draw count")
+                result["drawAndReadback"] = distribution(result["drawAndReadbackMs"])
                 digest = result["pixelSHA256"]
                 if profile in pixels and pixels[profile] != digest:
                     raise ValueError(f"rendered pixels changed for repeated profile: {profile}")
@@ -113,7 +117,7 @@ def profile_evidence(page, url, execute, pairs, reference, gpu, out):
                 raise ValueError(f"profile comparison produced identical pixels: {a}, {b}")
             deltas.append({metric: {key: rows[b][metric][key] - rows[a][metric][key]
                                     for key in ("meanMs", "p50Ms", "p95Ms", "p99Ms")}
-                           for metric in ("raf", "callback")})
+                           for metric in ("raf", "callback", "drawAndReadback")})
         comparisons.append({"a": a, "b": b, "trials": trials, "pairedBMinusAMs": deltas})
     return comparisons, image_names
 

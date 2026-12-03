@@ -12,6 +12,8 @@ The two weapon models share the Forge firing and ammunition rules. A depth-clear
 
 ## Retained geometry and detail
 
+All five visual profiles work on both courses. The original nine solids retain their baked map. Relay Basin's 33 solids have a separate 256 × 256 bake containing 198 face charts. Articulated actors receive material and directional lighting in the selected profile and cast shadows from their current pose. The hands, scenery and ridge ring use their authored vertex colours. The pause menu and **V** switch profiles during the same session.
+
 The course structures and the atlas of limbs, mechanical parts, ridges and scenery upload when the renderer opens. The renderer selects draw ranges and transforms for each frame. Restart reuses the buffers. Restoring a lost WebGL context rebuilds the active profile and course before the player resumes.
 
 The twelve ridge patches have matching edge vertices in both meshes. Each patch has 128 triangles at fine detail and 32 at coarse detail. Automatic mode enters fine detail inside 14 m of a patch's inner-edge midpoint and leaves it at 18 m. In the pause menu, forcing **Fine** or **Coarse** gives 1,536 or 384 ridge triangles across the course. These counts cover the ridge ring only.

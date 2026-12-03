@@ -83,7 +83,45 @@ export async function runTrial(config){
     if (probe) {
       // Redraw the final pose synchronously, outside the timed callbacks, before
       // the browser can discard the default framebuffer. Include the whole scene.
-      view.draw(world);
+      // Separate fixed-pose wall-clock experiment. Drain the queue before
+      // sampling and force a single-pixel readback on each measured draw.
+      const pixel = new Uint8Array(4), x = gl.drawingBufferWidth >> 1, y = gl.drawingBufferHeight >> 1;
+      const drawAndRead = () => {
+        view.draw(world);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        gl.finish();
+      };
+      const completed = [];
+      drawAndRead();
+      for (let i = 0; i < 8; i++) {
+        const start = performance.now();
+        drawAndRead();
+        completed.push(performance.now() - start);
+      }
+      requireNoGLError('after completed draws');
+      appearance.drawAndReadbackMs = completed;
+      const submissions = {camera: 0, shadow: 0};
+      const drawArrays = gl.drawArrays;
+      gl.drawArrays = function(...args) {
+        submissions[gl.getParameter(gl.FRAMEBUFFER_BINDING) ? 'shadow' : 'camera']++;
+        return drawArrays.apply(this, args);
+      };
+      try {
+        view.draw(world);
+      } finally {
+        gl.drawArrays = drawArrays;
+      }
+      // Independent draw contract for the ordinary range with debug bounds off.
+      // One structural group, a backdrop and twelve ridges. Five parts per live
+      // automaton. The rig has three weapon parts and four parts per glove.
+      const actorParts=5*world.remaining;
+      const pulses=world.state.actors.filter(actor=>actor.id!=='player' && actor.health>0 &&
+        world.tick-world.impacts.get(actor.id).tick<12).length;
+      const camera=14+actorParts+pulses+11+Number(world.view.flash>0);
+      const shadow=profile==='shadow' ? 1+actorParts : 0;
+      if (submissions.camera!==camera || submissions.shadow!==shadow)
+        throw Error('unexpected visual probe draw submissions');
+      appearance.submissions = submissions;
       const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
       gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       requireNoGLError('after visual probe');

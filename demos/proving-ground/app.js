@@ -78,7 +78,7 @@ function changeProfile(profile) {
   } catch (e) {
     profileSelect.value = view.profile;
     status.textContent = 'Visual profile unavailable: ' + e.message;
-    if (running) pause(status.textContent);
+    if (running) $('profile-name').textContent = profileSelect.selectedOptions[0].textContent + ' · switch unavailable';
   }
 }
 profileSelect.onchange = () => changeProfile(profileSelect.value);

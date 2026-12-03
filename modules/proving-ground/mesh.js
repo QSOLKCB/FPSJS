@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import {boxVertices} from '../../vendor/vanillajs/modules/render-webgl/index.js';
 
+export const IDENTITY=Object.freeze([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+export function faceNormal(vertices,first,out) {
+  const k=first*6;
+  const ax=vertices[k+6]-vertices[k], ay=vertices[k+7]-vertices[k+1], az=vertices[k+8]-vertices[k+2];
+  const bx=vertices[k+12]-vertices[k], by=vertices[k+13]-vertices[k+1], bz=vertices[k+14]-vertices[k+2];
+  const x=ay*bz-az*by, y=az*bx-ax*bz, z=ax*by-ay*bx;
+  const length=Math.hypot(x,y,z)||1;
+  out[0]=x/length; out[1]=y/length; out[2]=z/length;
+}
+
 // One interleaved XYZ/RGB buffer. Parts are immutable draw ranges in vertices.
 export class MeshAtlas {
   constructor() { this.vertices = []; this.parts = []; }
@@ -35,12 +45,21 @@ export function shell(out, axis, x, y, z, stations, color) {
   for (let i=1; i<rings.length; i++) {
     for (let j=0; j<rim.length; j++) {
       const k=(j+1)%rim.length, tint=color.map(value => value*shades[j]);
-      triangle(out,rings[i-1][j],rings[i-1][k],rings[i][k],tint);
-      triangle(out,rings[i-1][j],rings[i][k],rings[i][j],tint);
+      const lo=rings[i-1], hi=rings[i];
+      if (axis==='z') {
+        triangle(out,lo[j],lo[k],hi[k],tint);
+        triangle(out,lo[j],hi[k],hi[j],tint);
+      } else {
+        triangle(out,lo[j],hi[k],lo[k],tint);
+        triangle(out,lo[j],hi[j],hi[k],tint);
+      }
     }
   }
   for (const ring of [rings[0],rings[rings.length-1]]) {
-    for (let i=1; i<ring.length-1; i++) triangle(out,ring[0],ring[i],ring[i+1],color);
+    const reverse=(ring===rings[0])===(axis==='z');
+    for (let i=1; i<ring.length-1; i++) {
+      triangle(out,ring[0],ring[reverse ? i+1 : i],ring[reverse ? i : i+1],color);
+    }
   }
 }
 

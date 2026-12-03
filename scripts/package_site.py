@@ -13,6 +13,8 @@ FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
          "modules/proving-ground/courses.js", "modules/proving-ground/environment.js",
          "modules/proving-ground/actors.js", "modules/proving-ground/mesh.js", "modules/proving-ground/viewmodel.js",
          "modules/proving-ground/scene.js", "modules/materials/index.js", "modules/materials/pass.js",
+         "modules/materials/program.js", "modules/lighting/index.js", "modules/lighting/resources.js",
+         "modules/lighting/range-lightmap.js", "modules/lighting/basin-lightmap.js",
          "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js")
 
 

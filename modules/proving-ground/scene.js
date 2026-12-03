@@ -5,14 +5,14 @@ import {RANGE} from './courses.js';
 const box = (surface, center, size, color) => ({surface, center, size, color});
 
 export function arenaBoxes(course) {
-  const arena=course.solids.map(({id,box:{min,max}})=>{
+  const arena=course.solids.map(({id,box:{min,max}},chart)=>{
     let surface='bulkhead', color=[.24,.36,.39];
     if (id==='floor' || id==='plateau') {surface='deck';color=[.25,.31,.32];}
     else if (id.startsWith('cover') || id.startsWith('pump')) {surface='crate';color=[.59,.33,.19];}
     else if (id.startsWith('terrace')) {surface='tread';color=[.49,.42,.34];}
     else if (id.startsWith('stair') || id==='step') {surface='tread';color=[.32,.40,.40];}
     else if (id.startsWith('rail')) {surface='paint';color=[.90,.62,.27];}
-    return box(surface,min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),color);
+    return {...box(surface,min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),color),chart};
   });
   if (course===RANGE) {
     for (let z=-22; z<=6; z+=4) {
@@ -48,3 +48,5 @@ export function rangeBoxes() {
   ])];
 }
 export function rangeGeometry() { return rangeBoxes().map(packBoxes); }
+
+export function visibleMesh(world,index) { return index===0 || world.state.actors[index].health>0; }

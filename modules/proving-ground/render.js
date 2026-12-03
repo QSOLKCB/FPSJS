@@ -2,14 +2,15 @@
 import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
 import {perspective,viewMatrix,multiplyMatrices} from '../../vendor/vanillajs/modules/math/index.js';
 import {MaterialPass} from '../materials/pass.js';
-import {RANGE,courseById} from './courses.js';
+import {BASIN_CHART_SIZE,CHART_SIZE} from '../lighting/index.js';
+import {BASIN,RANGE,courseById} from './courses.js';
 import {RangeEnvironment} from './environment.js';
 import {arenaBoxes,packBoxes} from './scene.js';
 import {ActorDisplay} from './actors.js';
-import {MeshAtlas,MeshPainter} from './mesh.js';
+import {IDENTITY,MeshAtlas,MeshPainter} from './mesh.js';
 import {buildViewmodels,drawViewmodel} from './viewmodel.js';
 
-export const RENDER_PROFILES=Object.freeze(['flat','material']);
+export const RENDER_PROFILES=Object.freeze(['flat','material','baked','lit','shadow']);
 const DEFAULT_VISUAL=Object.freeze({model:'press',detail:'auto',regions:false});
 
 export class GroundView {
@@ -20,7 +21,9 @@ export class GroundView {
     this.environment=new RangeEnvironment(atlas,this.course);
     this.actors=new ActorDisplay(atlas);
     this.viewmodels=buildViewmodels(atlas);
-    this.geometry=[packBoxes(arenaBoxes(this.course)),{vertices:new Float32Array(atlas.vertices),parts:atlas.parts}];
+    const structure=packBoxes(arenaBoxes(this.course));
+    structure.chartSize=this.course===BASIN ? BASIN_CHART_SIZE : CHART_SIZE;
+    this.geometry=[structure,{vertices:new Float32Array(atlas.vertices),parts:atlas.parts}];
     this.renderer=new Renderer(canvas);
     this.options={fog:.009,fov:1.15,resolution:1};
     this.disposed=false;
@@ -28,6 +31,9 @@ export class GroundView {
     try {
       this.staticMesh=this.renderer.mesh(this.geometry[0].vertices);
       this.painter=new MeshPainter(this.renderer,this.renderer.mesh(this.geometry[1].vertices).buffer);
+      if (!this.staticMesh.buffer || !this.painter.buffer || this.renderer.gl.getError()!==this.renderer.gl.NO_ERROR)
+        throw Error('WebGL scene buffer upload failed');
+      this.staticCasters=[this.staticMesh];
       this.setProfile(profile);
     } catch (error) {
       this.dispose();
@@ -38,9 +44,18 @@ export class GroundView {
   setProfile(profile) {
     if (this.disposed) throw Error('disposed view');
     if (!RENDER_PROFILES.includes(profile)) throw RangeError('unknown render profile');
-    if (profile!=='flat' && !this.materials) this.materials=new MaterialPass(this.renderer,this.geometry);
+    if (profile!=='flat') {
+      if (!this.materials) this.materials=new MaterialPass(this.renderer,this.geometry,this.course.id);
+      this.materials.prepare(profile);
+    }
     this.profile=profile;
   }
+
+  #drawActorShadows=(world,clip,uniform)=>{
+    this.painter.camera(clip);
+    this.painter.bind(uniform);
+    this.actors.draw(this.painter,world,false,true);
+  };
 
   draw(world,settings=DEFAULT_VISUAL) {
     if (this.disposed) return;
@@ -48,7 +63,7 @@ export class GroundView {
     const {gl}=this.renderer, pass=this.profile==='flat' ? null : this.materials;
     this.options.fov=world.view.fov;
     if (pass) {
-      pass.begin(world);
+      pass.begin(world,this.profile,this.staticCasters,this.#drawActorShadows);
       pass.draw(this.staticMesh,0);
       pass.bindGroup(1);
     } else {
@@ -57,14 +72,15 @@ export class GroundView {
     }
     const aspect=this.canvas.width/this.canvas.height;
     const clip=multiplyMatrices(perspective(world.view.fov,aspect),viewMatrix(world.origin,world.aim.orientation));
-    this.painter.camera(clip);
-    this.painter.bind(pass ? pass.vp : this.renderer.vp);
+    this.painter.camera(pass ? IDENTITY : clip);
+    this.painter.bind(pass ? pass.active.model : this.renderer.vp);
     this.actors.draw(this.painter,world,settings.regions);
     if (pass) {
       pass.end();
       gl.useProgram(this.renderer.program);
       gl.uniform1f(this.renderer.fog,this.options.fog);
       this.painter.bind();
+      this.painter.camera(clip);
     }
     if (this.lastWorld!==world) {
       for (const patch of this.environment.patches) patch.detailed=false;
