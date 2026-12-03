@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createCharacter,characterConfig,stepCharacter} from '../../vendor/vanillajs/modules/character/index.js';
-import {aabb} from '../../vendor/vanillajs/modules/collision/index.js';
+import {RANGE,BASIN,BASIN_V1,courseById} from './courses.js';
 import {Combat3D} from '../../vendor/vanillajs/modules/combat3d/index.js';
 import {WeaponFeel,WEAPON_FEEL_FORMAT} from '../../vendor/vanillajs/modules/weapon-feel/index.js';
 
 export const TICK=1/60, MAX_TICKS=36000, PIN='9d95d74b355ec17add32db0b55f0f71130f9c004';
-export const TARGETS=Object.freeze([[0,0,-9],[-4,0,-15],[4,0,-19]].map(Object.freeze));
-const solid=(id,min,max)=>({id,box:aabb(min,max),material:'stone'});
-export const SOLIDS=Object.freeze([
-  solid('floor',[-9,-1,-25],[9,0,8]),solid('north',[-9,0,-25],[9,6,-24.5]),
-  solid('west',[-9,0,-25],[-8.5,5,8]),solid('east',[8.5,0,-25],[9,5,8]),
-  solid('south',[-9,0,7.5],[9,5,8]),solid('cover-west',[-5,0,-5],[-2.4,1.25,-3]),
-  solid('cover-east',[2.4,0,-8],[5,1.25,-6]),solid('step',[-7,0,1],[-5,.25,3]),
-  solid('overhang',[5,1.3,0],[8,1.65,4])
-].map(s=>Object.freeze({...s,box:Object.freeze({min:Object.freeze(s.box.min),max:Object.freeze(s.box.max)})})));
-const BOXES=SOLIDS.map(s=>s.box),CONFIG=characterConfig();
+// Original public aliases and wire format.
+export const TARGETS=RANGE.targets, SOLIDS=RANGE.solids, REPLAY_FORMAT=RANGE.replayFormat;
+const CONFIG=characterConfig();
 const recipe={format:WEAPON_FEEL_FORMAT,version:1,seed:271828,profiles:[{
   id:'forge',label:'Forge / precision',weapon:{id:'forge',archetype:'precision',damage:40,headMultiplier:1.5,range:60,falloff:.9,spread:0,recoil:.07,interval:.24,reload:1,magazine:8,reserve:48,speed:30,radius:0,penetration:0},
   view:{hipFov:1.15,adsFov:.65,adsSeconds:.15,sensitivity:1,adsSensitivity:1,recoilReturn:.12,flashSeconds:.06,effects:true},
@@ -48,12 +41,19 @@ export function captureCommand(c,out){
   return out;
 }
 export class ProvingGround{
+  #course;
+  get course(){return this.#course;}
   #timerInput;#feelInput;#command=[...NEUTRAL];
-  constructor(){
-    this.player=createCharacter({position:[0,0,3]});this.feel=new WeaponFeel(recipe);
-    this.combat=new Combat3D({actors:[{id:'player',team:0,position:[0,0,3],health:100,armour:0},...TARGETS.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids:SOLIDS});
-    this.tick=0;this.shots=0;this.hits=0;this.remaining=TARGETS.length;this.state=this.combat.snapshot();
-    this.origin=[0,1.62,3];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
+  constructor(courseId=RANGE.id){
+    this.#course=courseById(courseId);
+    const {spawn,targets,solids}=this.#course;
+    this.player=createCharacter({position:spawn});this.feel=new WeaponFeel(recipe);
+    this.combat=new Combat3D({actors:[{id:'player',team:0,position:spawn,health:100,armour:0},...targets.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids});
+    // Latest confirmed impact per range actor, indexed by identity. Presentation
+    // reads this bounded cue even if several ticks precede a rendered frame.
+    this.impacts=new Map(targets.map((_,i)=>['target-'+i,{tick:-Infinity,part:null}]));
+    this.tick=0;this.shots=0;this.hits=0;this.remaining=targets.length;this.state=this.combat.snapshot();
+    this.origin=[spawn[0],spawn[1]+this.player.eyeHeight,spawn[2]];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
     this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose];this.commands=[null];
     // Owned scratch records are never published as snapshots.
     this.#timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
@@ -76,7 +76,7 @@ export class ProvingGround{
     if(c[2]||c[3])this.feel.addLook(c[2],c[3]);this.feel.consumeLook();
     this.aim=this.feel.aim();this.player.yaw=this.aim.yaw;this.player.pitch=this.aim.pitch;
     this.move[0]=c[0];this.move[1]=c[1];this.motion.jump=!!c[4];this.motion.crouch=!!c[5];this.motion.sprint=!!c[6];
-    stepCharacter(this.player,this.motion,TICK,CONFIG,BOXES);
+    stepCharacter(this.player,this.motion,TICK,CONFIG,this.#course.boxes);
     this.pose.position=this.player.position;this.pose.height=this.player.halfExtents[1]*2;
     this.combat.setPoses(this.poses);
     this.origin[0]=this.player.position[0];this.origin[1]=this.player.position[1]+this.player.eyeHeight;this.origin[2]=this.player.position[2];
@@ -85,14 +85,21 @@ export class ProvingGround{
     this.commands[0]=this.feel.step(this.#feelInput);
     const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
     const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.#playerTimer().reloadRemaining>0;
-    for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}
+    for(const e of events){
+      if(e.source!=='player')continue;
+      if(e.type==='shot'){s.shot=true;this.shots++;}
+      if(e.type==='damage'){
+        s.hit=true;this.hits++;
+        const cue=this.impacts.get(e.target);
+        if(cue){cue.tick=this.tick+1;cue.part=e.part;}
+      }
+    }
     this.feel.confirm(s);this.view=this.feel.presentation();
     this.remaining=0;for(const a of this.state.actors)if(a.id!=='player'&&a.health>0)this.remaining++;
     this.tick++;return true;
   }
   snapshot(){return {tick:this.tick,shots:this.shots,hits:this.hits,remaining:this.remaining,player:structuredClone(this.player),combat:structuredClone(this.state),aim:this.feel.aim(),view:this.feel.presentation()};}
 }
-export const REPLAY_FORMAT='fpsjs.proving-ground.v1';
 export const MAX_EVENTS=MAX_TICKS*2+1, MAX_REPLAY_BYTES=12*1024*1024;
 // Compare JSON values, not object member insertion order. Recursion follows
 // the bounded trusted snapshot, not the shape/depth of untrusted input.
@@ -107,8 +114,8 @@ function sameJSON(expected,actual){
 export function verifyReplay(source){
   if(typeof source!=='string'||source.length>MAX_REPLAY_BYTES||new TextEncoder().encode(source).length>MAX_REPLAY_BYTES)throw new RangeError('replay size');
   const tape=JSON.parse(source);
-  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||tape.format!==REPLAY_FORMAT||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
-  const world=new ProvingGround();let cancelled=false;
+  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||![REPLAY_FORMAT,BASIN.replayFormat,BASIN_V1.replayFormat].includes(tape.format)||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
+  const world=new ProvingGround(tape.format===REPLAY_FORMAT ? RANGE.id : tape.format===BASIN_V1.replayFormat ? BASIN_V1.id : BASIN.id);let cancelled=false;
   for(const e of tape.events){if(e===null){if(cancelled)throw new TypeError('duplicate cancellation');world.cancel();cancelled=true;}else{if(!world.step(e))throw new RangeError('ticks after completion');cancelled=false;}}
   const actual=world.snapshot();if(!sameJSON(actual,tape.result))throw new Error('replay result mismatch');
   return actual;

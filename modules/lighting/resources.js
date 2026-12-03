@@ -4,6 +4,8 @@ import {visibleMesh} from '../proving-ground/scene.js';
 import {MAP_SIZE, SHADOW_SIZE, decodeLightmap, lightingVertices, lightProjection} from './index.js';
 import {RANGE_LIGHTMAP} from './range-lightmap.js';
 
+import {BASIN_LIGHTMAP} from './basin-lightmap.js';
+
 const depthVertex = `
 attribute vec3 position;
 uniform mat4 lightVP;
@@ -36,10 +38,10 @@ function mapTexture(gl, size, format, pixels, filter) {
 }
 
 class ShadowMap {
-  constructor(renderer) {
+  constructor(renderer,courseId) {
     this.renderer = renderer;
     const {gl} = renderer;
-    this.matrix = lightProjection();
+    this.matrix = lightProjection(courseId==='relay-basin' ? 32 : 22);
     const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     try {
       this.program = link(renderer, depthVertex, depthFragment);
@@ -64,7 +66,7 @@ class ShadowMap {
     }
   }
 
-  render(world, meshes) {
+  render(world, meshes, drawActors) {
     const {gl} = this.renderer;
     const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     const dither = gl.isEnabled(gl.DITHER);
@@ -79,6 +81,7 @@ class ShadowMap {
       for (let i = 0; i < meshes.length; i++) {
         if (visibleMesh(world, i)) this.renderer.draw(meshes[i]);
       }
+      drawActors?.(world,this.matrix,this.lightVP);
     } finally {
       if (dither) gl.enable(gl.DITHER);
       gl.clearColor(.018, .03, .05, 1);
@@ -96,7 +99,8 @@ class ShadowMap {
 }
 
 export class RangeLights {
-  constructor(renderer, geometry) {
+  constructor(renderer, geometry, courseId='range') {
+    this.courseId=courseId;
     const {gl} = renderer;
     this.renderer = renderer;
     this.offsets = [];
@@ -122,8 +126,8 @@ export class RangeLights {
   prepare(profile) {
     const {gl} = this.renderer;
     if (profile === 'baked' && !this.baked)
-      this.baked = mapTexture(gl, MAP_SIZE, gl.LUMINANCE, decodeLightmap(RANGE_LIGHTMAP), gl.LINEAR);
-    if (profile === 'shadow' && !this.shadow) this.shadow = new ShadowMap(this.renderer);
+      this.baked = mapTexture(gl, MAP_SIZE, gl.LUMINANCE, decodeLightmap(this.courseId==='relay-basin' ? BASIN_LIGHTMAP : RANGE_LIGHTMAP), gl.LINEAR);
+    if (profile === 'shadow' && !this.shadow) this.shadow = new ShadowMap(this.renderer,this.courseId);
   }
 
   dispose() {

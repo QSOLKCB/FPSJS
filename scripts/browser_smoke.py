@@ -9,6 +9,69 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def exercise_basin(page, origin, out):
+    page.goto(origin + "/")
+    page.get_by_role("link", name="Enter Relay Basin").click()
+    page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'")
+    assert page.locator("#heading").inner_text() == "RELAY BASIN"
+    pixels = Path(__file__).with_name("scene_pixels.js").read_text(encoding="utf-8")
+    before = page.evaluate("window.__fpsjsUploads")
+    assert before == {"bufferData": 4, "bufferSubData": 4}, before
+    first = page.evaluate(pixels)
+    for key in ("modelPixels", "regionPixels", "terrainPixels"):
+        assert first[key] > 0, first
+    assert first["repeatPixels"] == 0, first
+    # The larger course has its own baked atlas and shadow volume.
+    page.locator("#profile").select_option("shadow")
+    assert page.locator("#profile").input_value() == "shadow"
+    assert page.evaluate(pixels)["regionPixels"] > 0
+    page.locator("#profile").select_option("baked")
+    assert page.locator("#profile").input_value() == "baked"
+    page.locator("#model").select_option("fork")
+    page.locator("#detail").select_option("fine")
+    page.locator("#regions").check()
+    page.get_by_role("button", name="Play without capture").click()
+    page.locator("#overlay").wait_for(state="hidden")
+    page.keyboard.press("f")
+    page.wait_for_function("document.querySelector('#score').textContent === 'Hits: 1 / Shots: 1'")
+    page.keyboard.down("q")
+    page.wait_for_timeout(240)
+    page.keyboard.up("q")
+    page.screenshot(path=str(out / "relay-basin.png"))
+    page.keyboard.press("Escape")
+    page.locator("#overlay").wait_for(state="visible")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Save replay").click()
+    replay = out / "relay-basin-replay.json"
+    download.value.save_as(str(replay))
+    assert json.loads(replay.read_text())["format"] == "fpsjs.relay-basin.v2"
+    page.locator("#load").set_input_files(str(replay))
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
+    page.get_by_role("button", name="Restart").click()
+    assert page.evaluate("window.__fpsjsUploads") == before, "geometry uploaded during play or restart"
+    page.evaluate("""() => {
+        const gl=document.querySelector('#view').getContext('webgl');
+        window.__sceneLoss=gl.getExtension('WEBGL_lose_context');
+        if (!window.__sceneLoss) throw Error('required context-loss fixture unavailable');
+        window.__sceneLoss.loseContext();
+    }""")
+    page.wait_for_function("document.querySelector('#view').dataset.renderer === 'lost'")
+    assert page.get_by_role("button", name="Play without capture").is_disabled()
+    page.evaluate("window.__sceneLoss.restoreContext()")
+    page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'")
+    assert page.locator("#overlay").is_visible()
+    assert page.locator("#model").input_value() == "fork"
+    assert page.locator("#detail").input_value() == "fine"
+    assert page.locator("#regions").is_checked()
+    assert page.evaluate(pixels) == first, "different output after GL restoration"
+    assert page.evaluate("window.__fpsjsUploads") == {"bufferData": 8, "bufferSubData": 8}
+    page.goto(origin + "/demos/proving-ground/")
+    page.locator("#load").set_input_files(str(replay))
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
+    return {"pixels": first, "uploadsBeforeLoss": before, "contextRestored": True,
+            "crossCourseReplayVerified": True}
+
+
 def run(site, out):
     out.mkdir(parents=True, exist_ok=False)
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
@@ -35,6 +98,15 @@ def run(site, out):
                             return result;
                         };
                     }
+                    const uploads = {bufferData:0,bufferSubData:0};
+                    for (const key of Object.keys(uploads)) {
+                        const original = WebGLRenderingContext.prototype[key];
+                        WebGLRenderingContext.prototype[key] = function(...args) {
+                            uploads[key]++;
+                            return original.apply(this,args);
+                        };
+                    }
+                    window.__fpsjsUploads = uploads;
                     window.__fpsjsGLCounts = counts;
                 })()""")
                 errors = []
@@ -201,12 +273,13 @@ def run(site, out):
                 page.wait_for_function("document.pointerLockElement === null")
                 page.goto(origin + "/")
                 counts = page.evaluate("JSON.parse(sessionStorage.getItem('fpsjs-cleanup'))")
-                assert counts == {"createBuffer": 6, "deleteBuffer": 6,
+                assert counts == {"createBuffer": 4, "deleteBuffer": 4,
                                   "createProgram": 6, "deleteProgram": 6,
                                   "createTexture": 3, "deleteTexture": 3,
                                   "createFramebuffer": 1, "deleteFramebuffer": 1,
                                   "createRenderbuffer": 1, "deleteRenderbuffer": 1,
                                   "persisted": "false"}, counts
+                scene = exercise_basin(page, origin, out)
                 assert not errors, errors
                 assert not external, external
 
@@ -251,7 +324,7 @@ def run(site, out):
                     document.body.append(canvas);
                     const view = new GroundView(canvas);
                     const live = new ProvingGround();
-                    const cleared = {...live, state: {...live.state, actors: live.state.actors.map(
+                    const cleared = {...live, course:live.course, state: {...live.state, actors: live.state.actors.map(
                         a => a.id === 'target-0' ? {...a, health:0} : a)}};
                     const gl = canvas.getContext('webgl');
                     const sample = (profile, state) => {
@@ -303,7 +376,7 @@ def run(site, out):
                     "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
                     "unavailableWebGLCaptureBlocked": True, "shadowFallbackAndRestore": True,
                     "releasedShadowReceiverPixels": shadow_pixels, "cleanup": counts,
-                    "externalRequests": external, "pageErrors": errors
+                    "scene": scene, "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()
         finally:

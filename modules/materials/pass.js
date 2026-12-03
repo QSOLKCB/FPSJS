@@ -2,13 +2,14 @@
 import {perspective, viewMatrix, multiplyMatrices} from '../../vendor/vanillajs/modules/math/index.js';
 import {SURFACES, TILE_SIZE, createSurfaceAtlas} from './index.js';
 
+import {IDENTITY,faceNormal} from '../proving-ground/mesh.js';
 import {link} from './program.js';
 import {KEY_DIRECTION, SHADOW_SIZE} from '../lighting/index.js';
 import {RangeLights} from '../lighting/resources.js';
 
 const vertex = `
 attribute vec3 position, color, surface;
-uniform mat4 vp;
+uniform mat4 vp, model;
 varying vec3 tint, tileUV;
 varying float depth;
 #ifdef LIGHT
@@ -26,15 +27,16 @@ varying mediump vec3 shadowCoord;
 #endif
 void main() {
 #ifdef LIGHT
-  direct = max(0.0, dot(normal, keyDirection));
+  mat3 normals = mat3(cross(model[1].xyz,model[2].xyz), cross(model[2].xyz,model[0].xyz), cross(model[0].xyz,model[1].xyz));
+  direct = max(0.0, dot(normalize(normals * normal), keyDirection));
 #endif
 #ifdef BAKED
   lightUV = chart;
 #endif
 #ifdef SHADOW
-  shadowCoord = (lightVP * vec4(position, 1.0)).xyz * 0.5 + 0.5;
+  shadowCoord = (lightVP * model * vec4(position, 1.0)).xyz * 0.5 + 0.5;
 #endif
-  gl_Position = vp * vec4(position, 1.0);
+  gl_Position = vp * model * vec4(position, 1.0);
   depth = gl_Position.w;
   tint = color;
   tileUV = surface;
@@ -79,7 +81,35 @@ void main() {
   gl_FragColor = vec4(mix(vec3(0.018, 0.03, 0.05), albedo, exp(-max(0.0, depth) * 0.009)), 1.0);
 }`;
 
-export function surfaceVertices({boxes, vertices}) {
+// Dominant-face UVs for original articulated parts. Coordinates stay local
+// to the moving piece, so the surface pattern follows each joint.
+function articulatedUVs(vertices,parts) {
+  const data=new Float32Array(vertices.length/2);
+  const normal=[0,0,0];
+  for (const {first,count,lines,surface} of parts) {
+    if (!surface) continue;
+    const {tile,repeats}=SURFACES[surface];
+    const stride=lines ? 2 : 3;
+    for (let i=first; i<first+count; i+=stride) {
+      let u=0, v=1;
+      if (!lines) {
+        faceNormal(vertices,i,normal);
+        const nx=Math.abs(normal[0]), ny=Math.abs(normal[1]), nz=Math.abs(normal[2]);
+        if (nx>=ny && nx>=nz) u=2;
+        else if (ny>=nz) v=2;
+      }
+      for (let j=i; j<i+stride; j++) {
+        data[j*3]=vertices[j*6+u]*repeats;
+        data[j*3+1]=vertices[j*6+v]*repeats;
+        data[j*3+2]=tile;
+      }
+    }
+  }
+  return data;
+}
+
+export function surfaceVertices({boxes,vertices,parts}) {
+  if (parts) return articulatedUVs(vertices,parts);
   const data = new Float32Array(boxes.length * 36 * 3);
   for (let b = 0; b < boxes.length; b++) {
     const {surface, center, size} = boxes[b];
@@ -99,18 +129,19 @@ export function surfaceVertices({boxes, vertices}) {
 }
 
 export class MaterialPass {
-  constructor(renderer, geometry) {
+  constructor(renderer, geometry, courseId='range') {
     this.renderer = renderer;
     const {gl} = renderer;
     this.offsets = [];
     this.geometry = geometry;
+    this.courseId = courseId;
     this.programs = new Map();
     try {
       this.buffer = gl.createBuffer();
       this.texture = gl.createTexture();
       if (!this.buffer || !this.texture) throw Error('WebGL surface allocation failed');
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      const bytes = geometry.reduce((n, group) => n + group.boxes.length * 36 * 12, 0);
+      const bytes = geometry.reduce((n, group) => n + group.vertices.length * 2, 0);
       gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
       let offset = 0;
       for (const group of geometry) {
@@ -139,7 +170,7 @@ export class MaterialPass {
     const {gl} = this.renderer;
     let defines = '';
     if (profile !== 'material') {
-      if (!this.lights) this.lights = new RangeLights(this.renderer, this.geometry);
+      if (!this.lights) this.lights = new RangeLights(this.renderer,this.geometry,this.courseId);
       this.lights.prepare(profile);
       defines = '#define LIGHT\n';
       if (profile === 'baked') defines += '#define BAKED\n';
@@ -149,7 +180,7 @@ export class MaterialPass {
     const attr = name => gl.getAttribLocation(program, name);
     const uniform = name => gl.getUniformLocation(program, name);
     const locations = {program, surface: attr('surface'), normal: attr('normal'), chart: attr('chart'),
-      vp: uniform('vp'), lightVP: uniform('lightVP')};
+      vp: uniform('vp'), model: uniform('model'), lightVP: uniform('lightVP')};
     gl.useProgram(program);
     gl.uniform1i(uniform('atlas'), 0);
     if (profile !== 'material') gl.uniform3fv(uniform('keyDirection'), KEY_DIRECTION);
@@ -158,9 +189,9 @@ export class MaterialPass {
     this.programs.set(profile, locations);
   }
 
-  begin(world, profile, meshes) {
+  begin(world, profile, meshes, drawActors) {
     this.active = this.programs.get(profile);
-    if (profile === 'shadow') this.lights.shadow.render(world, meshes);
+    if (profile === 'shadow') this.lights.shadow.render(world,meshes,drawActors);
     const {gl, canvas} = this.renderer;
     const rect = canvas.getBoundingClientRect(), dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.floor(rect.width * dpr)), height = Math.max(1, Math.floor(rect.height * dpr));
@@ -171,6 +202,7 @@ export class MaterialPass {
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.active.program);
+    gl.uniformMatrix4fv(this.active.model,false,IDENTITY);
     if (profile === 'baked' || profile === 'shadow') {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, profile === 'baked' ? this.lights.baked : this.lights.shadow.texture);
@@ -185,7 +217,7 @@ export class MaterialPass {
     if (this.active.chart >= 0) gl.enableVertexAttribArray(this.active.chart);
   }
 
-  draw(mesh, index) {
+  bindGroup(index) {
     const {gl} = this.renderer;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.vertexAttribPointer(this.active.surface, 3, gl.FLOAT, false, 12, this.offsets[index]);
@@ -195,6 +227,10 @@ export class MaterialPass {
       gl.vertexAttribPointer(this.active.normal, 3, gl.FLOAT, false, 24, offset);
       if (this.active.chart >= 0) gl.vertexAttribPointer(this.active.chart, 3, gl.FLOAT, false, 24, offset + 12);
     }
+  }
+
+  draw(mesh,index) {
+    this.bindGroup(index);
     this.renderer.draw(mesh);
   }
 

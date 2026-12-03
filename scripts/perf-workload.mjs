@@ -111,8 +111,15 @@ export async function runTrial(config){
       } finally {
         gl.drawArrays = drawArrays;
       }
-      const visible = 1 + world.remaining;
-      if (submissions.camera !== visible || submissions.shadow !== (profile === 'shadow' ? visible : 0))
+      // Independent draw contract for the ordinary range with debug bounds off.
+      // One structural group, a backdrop and twelve ridges. Five parts per live
+      // automaton. The rig has three weapon parts and four parts per glove.
+      const actorParts=5*world.remaining;
+      const pulses=world.state.actors.filter(actor=>actor.id!=='player' && actor.health>0 &&
+        world.tick-world.impacts.get(actor.id).tick<12).length;
+      const camera=14+actorParts+pulses+11+Number(world.view.flash>0);
+      const shadow=profile==='shadow' ? 1+actorParts : 0;
+      if (submissions.camera!==camera || submissions.shadow!==shadow)
         throw Error('unexpected visual probe draw submissions');
       appearance.submissions = submissions;
       const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
