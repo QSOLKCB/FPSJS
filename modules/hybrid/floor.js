@@ -64,8 +64,7 @@ export function createFloor(grid,boxes){
   function move(p,delta){
     if(!inside(p)||!finite(delta)||Math.hypot(...delta)>1)throw RangeError('invalid floor move');
     const end=p.map((v,i)=>Math.max(lower[i],Math.min(upper[i],v+delta[i])));
-    const nearby=solids.filter((_,i)=>intersects(p,end,footprints[i]));
-    if(!nearby.length)return end;
+    if(!footprints.some(r=>intersects(p,end,r)))return end;
     // Include neighbours touching the axis-aligned movement envelope: a slide
     // can touch a second wall which did not intersect the original diagonal.
     const candidates=solids.filter((_,i)=>{const r=footprints[i];return r[0]<=Math.max(p[0],end[0])&&r[2]>=Math.min(p[0],end[0])&&

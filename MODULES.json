@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.9.0-candidate",
+  "release": "1.0.0-rc.1",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -76,6 +76,46 @@
       "entry": "modules/intelligence/relay.js",
       "environment": "pure-js",
       "status": "experimental"
+    },
+    "sdk": {
+      "entry": "modules/sdk/index.js",
+      "environment": "native-es-module",
+      "status": "release-candidate"
+    },
+    "radiance": {
+      "entry": "modules/radiance/splats.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "gaussian-pass": {
+      "entry": "modules/radiance/pass.js",
+      "environment": "browser-webgl1",
+      "status": "experimental"
+    },
+    "hybrid-scene": {
+      "entry": "modules/hybrid/world.js",
+      "environment": "pure-js",
+      "status": "release-candidate"
+    },
+    "hybrid-view": {
+      "entry": "modules/hybrid/view.js",
+      "environment": "browser-webgl1",
+      "status": "experimental"
+    },
+    "signal-mission": {
+      "entry": "modules/sdk/mission.js",
+      "environment": "pure-js",
+      "status": "release-candidate"
+    },
+    "boomer-adapter": {
+      "entry": "modules/interop/boomer.js",
+      "environment": "pure-js",
+      "status": "opt-in"
+    },
+    "after-zero-adapter": {
+      "entry": "modules/interop/after-zero.js",
+      "environment": "pure-js",
+      "status": "opt-in"
     }
   },
   "vendor": "vendor/vanillajs/manifest.json"

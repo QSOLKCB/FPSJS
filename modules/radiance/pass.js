@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {rotate} from '../../vendor/vanillajs/modules/math/index.js';
 import {link} from '../materials/program.js';
-import {gaussian,SPLAT_LIMIT} from './splats.js';
+import {cloudRecord,SPLAT_LIMIT} from './splats.js';
 
 const VERTEX=`attribute vec3 position;attribute vec4 color;attribute vec2 delta;
 varying vec4 ink;varying vec2 radius;
@@ -11,8 +11,7 @@ void main(){float r=dot(radius,radius);if(r>9.)discard;
 float a=ink.a*exp(-.5*r);gl_FragColor=vec4(ink.rgb*a,a);}`;
 const CORNERS=[[-3,-3],[3,-3],[3,3],[-3,-3],[3,3],[-3,3]];
 const STRIDE=9;
-function prepare(row){
-  const g=gaussian(row.center,row.scale,row.rotation,row.rgba);
+function prepare(g){
   const axes=g.scale.map((s,i)=>{
     const axis=[0,0,0];axis[i]=s;
     return rotate(g.rotation,axis);
@@ -37,7 +36,7 @@ export class GaussianPass {
   }
   setCloud(cloud){
     if(!Array.isArray(cloud)||cloud.length>SPLAT_LIMIT)throw RangeError('Gaussian count');
-    const rows=cloud.map(prepare);
+    const rows=Array.from({length:cloud.length},(_,i)=>prepare(cloudRecord(cloud,i)));
     const vertices=new Float32Array(rows.length*6*STRIDE);
     const projected=new Float64Array(rows.length*6);
     const order=Array.from(rows,(_,i)=>i);

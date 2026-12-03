@@ -6,7 +6,8 @@ export const SPLAT_LIMIT=8192, SPLAT_BYTES=32;
 export function checkedVector(value,n,lo,hi,label){
   if(!Array.isArray(value)||value.length!==n)throw TypeError(label);
   const result=[];
-  for(const v of value){
+  for(let i=0;i<n;i++){
+    const v=Object.getOwnPropertyDescriptor(value,i)?.value;
     if(!Number.isFinite(v)||v<lo||v>hi)throw RangeError(label);
     result.push(v);
   }
@@ -23,6 +24,12 @@ export function gaussian(center,scale,rotation,rgba){
   rgba=checkedVector(rgba,4,0,1,'Gaussian RGBA');
   return Object.freeze({center,scale,rotation,rgba});
 }
+export function cloudRecord(rows,i){
+  const item=Object.getOwnPropertyDescriptor(rows,i)?.value;
+  if(!item||typeof item!=='object')throw TypeError('missing Gaussian record');
+  const field=k=>Object.getOwnPropertyDescriptor(item,k)?.value;
+  return gaussian(field('center'),field('scale'),field('rotation'),field('rgba'));
+}
 export function readSplat(buffer){
   if(!(buffer instanceof ArrayBuffer)||!buffer.byteLength||buffer.byteLength%SPLAT_BYTES||
      buffer.byteLength>SPLAT_LIMIT*SPLAT_BYTES)throw RangeError('expected 1–8192 complete 32-byte splats');
@@ -38,13 +45,13 @@ export function readSplat(buffer){
 export function writeSplat(cloud){
   if(!Array.isArray(cloud)||!cloud.length||cloud.length>SPLAT_LIMIT)throw RangeError('splat count');
   const buffer=new ArrayBuffer(cloud.length*SPLAT_BYTES),view=new DataView(buffer);
-  cloud.forEach((item,i)=>{
-    const {center,scale,rotation,rgba}=gaussian(item.center,item.scale,item.rotation,item.rgba);
+  for(let i=0;i<cloud.length;i++){
+    const {center,scale,rotation,rgba}=cloudRecord(cloud,i);
     const offset=i*SPLAT_BYTES;
     center.forEach((v,k)=>view.setFloat32(offset+4*k,v,true));
     scale.forEach((v,k)=>view.setFloat32(offset+12+4*k,v,true));
     rgba.forEach((v,k)=>view.setUint8(offset+24+k,Math.round(255*v)));
     [3,0,1,2].forEach((k,j)=>view.setUint8(offset+28+j,Math.min(255,Math.round(128+128*rotation[k]))));
-  });
+  }
   return buffer;
 }

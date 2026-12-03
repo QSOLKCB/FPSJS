@@ -2,7 +2,7 @@
 import {gaussian,checkedVector,SPLAT_LIMIT} from '../radiance/splats.js';
 
 export const SCENE_FORMAT='fpsjs.scene.v1';
-export const LIMITS=Object.freeze({bytes:4*1024*1024,boxes:1024,splats:SPLAT_LIMIT,materials:64,assets:64,instances:256,relays:16});
+export const LIMITS=Object.freeze({bytes:4*1024*1024,boxes:1600,splats:SPLAT_LIMIT,materials:64,assets:64,instances:256,relays:16});
 const accepted=new WeakSet();
 const freeze=Object.freeze;
 
@@ -16,7 +16,7 @@ function record(value,keys){
   return value;
 }
 function list(value,max,label){
-  if(!Array.isArray(value)||value.length>max||Object.keys(value).length!==value.length)throw RangeError(label+' count');
+  if(!Array.isArray(value)||Object.getPrototypeOf(value)!==Array.prototype||value.length>max||Reflect.ownKeys(value).length!==value.length+1)throw RangeError(label+' count');
   for(let i=0;i<value.length;i++)if(!Object.hasOwn(Object.getOwnPropertyDescriptor(value,i)??{},'value'))throw TypeError(label+' entries');
   return value;
 }
@@ -37,7 +37,7 @@ export function admitScene(input){
   if(accepted.has(input))return input;
   const s=record(input,['format','name','grid','spawn','yaw','relays','exit','materials','assets','instances']);
   if(s.format!==SCENE_FORMAT)throw Error('unsupported FPSJS scene format');
-  if(typeof s.name!=='string'||!s.name.trim()||s.name.length>80||/[\x00-\x1f\x7f<>]/u.test(s.name))throw TypeError('invalid scene name');
+  if(typeof s.name!=='string'||!s.name.trim()||s.name.length>80||/\b(?:[a-z][a-z0-9+.-]*:\/\/|data:|javascript:)/i.test(s.name)||/[\x00-\x1f\x7f<>]/u.test(s.name))throw TypeError('invalid scene name');
   const g=record(s.grid,['origin','size','cell']);
   const origin=vector(g.origin,2,-512,512,'grid origin'),size=vector(g.size,2,1,64,'grid dimensions');
   const cell=number(g.cell,.5,8,'grid spacing');

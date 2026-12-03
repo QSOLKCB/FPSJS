@@ -17,7 +17,14 @@ FILES = ("MODULES.json", "modules/fx/impacts.js", "modules/fx/composite.js", "mo
          "modules/proving-ground/scene.js", "modules/materials/index.js", "modules/materials/pass.js",
          "modules/materials/program.js", "modules/lighting/index.js", "modules/lighting/resources.js",
          "modules/lighting/range-lightmap.js", "modules/lighting/basin-lightmap.js",
-         "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js")
+         "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js",
+         "station.css", "demos/radiance/index.html", "demos/radiance/app.js",
+         "modules/radiance/splats.js", "modules/radiance/pass.js", "modules/radiance/orbit.js", "modules/radiance/sample.js",
+         "modules/hybrid/scene.js", "modules/hybrid/world.js", "modules/hybrid/floor.js", "modules/hybrid/view.js",
+         "modules/hybrid/station.js", "modules/hybrid/local-files.js",
+         "foundry/index.html", "foundry/app.js", "foundry/document.js", "foundry/plan.js",
+         "modules/interop/boomer.js", "modules/interop/after-zero.js", "modules/sdk/index.js", "modules/sdk/mission.js",
+         "demos/revolution/index.html", "demos/revolution/app.js", "docs/SDK.md")
 
 
 def package(destination, root=ROOT):

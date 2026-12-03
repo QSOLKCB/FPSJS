@@ -1,6 +1,6 @@
-# FPSJS architecture — founding proposal
+# FPSJS architecture
 
-Status: v0.3.0 implementation candidate. The reference range has selectable flat, textured, baked, directional and shadowed WebGL profiles.
+The v1.0.0 candidate adds an offline scene SDK and Signal Station alongside the Proving Ground range. [Public API and technical review](docs/SDK.md)
 
 ## Dependency direction
 
@@ -31,18 +31,17 @@ The relay drill advances its encounter on each accepted Proving Ground tick. It 
 - CINEMATIC: optional HDR/PBR, post-processing, richer lighting.
 - RADIANCE: experimental Gaussian splats plus ordinary meshes.
 
-The reference range implements textured meshes, baked lightmaps, directional lighting and shadows. Animated actors and the cinematic and radiance profiles are roadmap work. Separate content style from quality and backend selection. Start with a native baseline; profile each increment. Context loss, unsupported capabilities, resource disposal and fallback are explicit contracts.
+The reference range implements textured meshes, baked lightmaps, directional lighting and shadows. The range also has animated actors, impact effects, fog and bloom. Signal Station and the standalone viewer exercise the experimental radiance pass. Separate content style from quality and backend selection. Start with a native baseline; profile each increment. Context loss, unsupported capabilities, resource disposal and fallback are explicit contracts.
 
 ## Hybrid scene
 
 Visual splats, physical collision proxies and navigation data share a validated coordinate system and transform. Animated actors, doors and interactive props remain mesh entities. Splats are not collision, AI visibility or gameplay authority. Mutual occlusion, depth compositing, memory limits, sorting artifacts and dynamic-light limitations must be evaluated before hybrid promotion. A future offline authoring pipeline may import captured assets only with consent and documented rights.
 
-## Layout (proposed)
+## Implemented layout
 
-- modules/: renderer, materials, textures, lighting, mesh, animation, viewmodel, environment, particles, decals, spatial-audio, intelligence, navigation3d, gaussian-splat, asset-loader, level-format.
-- vendor/vanillajs/: minimal pinned public modules, manifest and notices.
-- demos/: Proving Ground and independent labs.
-- foundry/: later authoring tools.
-- tests/, scripts/, evidence/, docs/: verification and provenance.
-
-Directories are introduced when implemented, not as empty claims.
+- `modules/hybrid/` admits versioned local scenes, compiles quarter-turn transforms and owns the shared floor queries and hybrid view.
+- `modules/radiance/` reads and writes bounded clouds and projects visible ellipsoids. The pass owns its blend and depth-write state during the transparent draw.
+- `modules/sdk/` exposes the v1 entry, Signal Station rules and same-runtime replay verification.
+- `modules/interop/` contains two explicitly imported host data adapters.
+- `foundry/` edits detached scene revisions and previews the same compiled scene used by the game.
+- `demos/` holds the range, Gaussian viewer and Signal Station. The vendor manifest pins the shared runtime. The static packager admits runtime files explicitly.

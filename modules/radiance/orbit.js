@@ -8,7 +8,7 @@ export class OrbitCamera {
   constructor(){
     this.target=[0,0,0];this.distance=5;this.yaw=.55;this.pitch=-.32;
   }
-  fit(cloud){
+  fit(cloud,aspect=1){
     if(!cloud.length)return;
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
     for(const {center,scale} of cloud){
@@ -16,7 +16,10 @@ export class OrbitCamera {
       for(let k=0;k<3;k++){min[k]=Math.min(min[k],center[k]-r);max[k]=Math.max(max[k],center[k]+r);}
     }
     this.target=min.map((lo,i)=>(lo+max[i])/2);
-    this.distance=Math.max(.4,Math.hypot(...max.map((hi,i)=>hi-min[i]))*1.18);
+    let radius=0;
+    for(const {center,scale} of cloud)radius=Math.max(radius,Math.hypot(...center.map((v,i)=>v-this.target[i]))+3*Math.max(...scale));
+    const halfFov=Math.atan(Math.tan(.95/2)*Math.min(1,Math.max(.01,aspect)));
+    this.distance=Math.max(.12,1.04*radius/Math.sin(halfFov));
   }
   pose(){
     const c=Math.cos(this.pitch),d=this.distance;

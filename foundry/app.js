@@ -8,7 +8,12 @@ import {PREVIEW_KEY,saveFile} from '../modules/hybrid/local-files.js';
 import {FoundryDocument} from './document.js';
 import {FloorPlan} from './plan.js';
 
-const $=id=>document.getElementById(id),doc=new FoundryDocument(signalStation()),orbit=new OrbitCamera();
+const $=id=>document.getElementById(id),orbit=new OrbitCamera();
+let initial=signalStation(),openMessage='';
+if(new URLSearchParams(location.search).get('resume')==='1'){
+  try{initial=readScene(sessionStorage.getItem(PREVIEW_KEY));}catch(e){openMessage=e.message;}
+}
+const doc=new FoundryDocument(initial);
 const preview=$('preview'),plan=new FloorPlan($('plan'),mapAction);
 let view,paths=[],revision=0,importToken=0;
 const notify=message=>{$('status').textContent=message;};
@@ -35,9 +40,12 @@ function placement(){
   const i=selectedInstance();if(!i)return;
   ['x','y','z'].forEach((k,n)=>{$(k).value=i.at[n];});$('turn').value=i.turn;$('size').value=i.scale;
 }
-function color(){if(material())$('rgb').value=hex(material().rgb);}
+function color(){
+  const m=material();$('material-id').value=m?.id??'';
+  if(m)$('rgb').value=hex(m.rgb);
+}
 function partFields(){
-  const a=asset();if(!a)return;
+  const a=asset();$('asset-id').value=a?.id??'';if(!a)return;
   const rows=a[$('part').value];$('part-index').max=Math.max(1,rows.length);
   $('part-index').value=Math.max(1,Math.min(rows.length,Math.floor(Number($('part-index').value)||1)));
   const p=part();if(!p)return;
@@ -52,7 +60,9 @@ function frame(){
 function draw(){if(view){const p=orbit.pose();view.draw(p.position,p.orientation,$('mode').value);}}
 function drawPlan(){plan.draw(doc.world,paths,$('placed').value);}
 function refresh(pick={}){
-  const s=doc.scene;$('name').value=s.name;options('placed',s.instances,pick.placed);options('asset',s.assets,pick.asset);options('material',s.materials,pick.material);
+  const s=doc.scene;$('name').value=s.name;
+  $('origin').value=s.grid.origin.join(', ');$('dimensions').value=s.grid.size.join(', ');$('cell').value=s.grid.cell;$('yaw').value=s.yaw*180/Math.PI;
+  options('placed',s.instances,pick.placed);options('asset',s.assets,pick.asset);options('material',s.materials,pick.material);
   placement();partFields();if(pick.material)$('material').value=pick.material;color();
   const points=[s.spawn,...s.relays,s.exit];paths=points.slice(1).map((p,i)=>doc.world.floor.route(points[i],p));
   $('route').textContent=paths.every(p=>p.length)?'Route connected':'Route interrupted';
@@ -61,15 +71,19 @@ function refresh(pick={}){
   view?.setScene(s);drawPlan();draw();
 }
 function change(what,edit,pick){
-  try{doc.edit(edit);revision++;refresh(pick);notify(what);}
-  catch(error){notify(error.message);}
+  try{doc.edit(edit);revision++;refresh(pick);notify(what);return true;}
+  catch(error){notify(error.message);return false;}
 }
 function setupView(){try{view=new HybridView(preview,doc.scene);draw();}catch(e){notify(e.message);}}
 function mapAction(p){
   const kind=$('tool').value;
   if(kind==='select'){
     const nearest=[...doc.scene.instances].sort((a,b)=>Math.hypot(a.at[0]-p[0],a.at[2]-p[1])-Math.hypot(b.at[0]-p[0],b.at[2]-p[1]))[0];
-    if(nearest){$('placed').value=nearest.id;placement();drawPlan();}return;
+    const hit=doc.world.boxes.filter(b=>b.max[1]>0&&b.min[1]<1.8&&p[0]>=b.min[0]&&p[0]<=b.max[0]&&p[1]>=b.min[2]&&p[1]<=b.max[2])
+      .sort((a,b)=>a.size[0]*a.size[2]-b.size[0]*b.size[2])[0];
+    const nearHandle=nearest&&Math.hypot(nearest.at[0]-p[0],nearest.at[2]-p[1])<=.5;
+    const selected=nearHandle?nearest.id:(hit?.instance??nearest?.id);
+    if(selected){$('placed').value=selected;placement();drawPlan();}return;
   }
   if(kind==='place'){addInstance(p);return;}
   change('Updated '+kind,s=>{
@@ -89,14 +103,22 @@ function addInstance(p){
 }
 $('placed').onchange=()=>{placement();drawPlan();};$('asset').onchange=()=>{$('part-index').value=1;partFields();};
 $('material').onchange=color;$('part').onchange=partFields;$('part-index').onchange=partFields;
-$('apply-level').onclick=()=>change('Level updated',s=>{s.name=$('name').value;
+$('apply-level').onclick=()=>change('Level updated',s=>{s.name=$('name').value;s.grid={origin:triplet('origin',2),size:triplet('dimensions',2),cell:value('cell')};s.yaw=value('yaw')*Math.PI/180;
   const i=s.instances.find(v=>v.id===$('placed').value);if(i){i.at=['x','y','z'].map(value);i.turn=Number($('turn').value);i.scale=value('size');}});
 $('add-instance').onclick=()=>guard(()=>addInstance([value('x'),value('z')]));
 $('remove-instance').onclick=()=>change('Instance removed',s=>{if(!selectedInstance())throw Error('Select an instance');s.instances=s.instances.filter(i=>i.id!==$('placed').value);});
 $('mark').onclick=()=>guard(()=>mapAction([value('x'),value('z')]));
-$('paint').onclick=()=>change('Material updated',s=>{const m=s.materials.find(m=>m.id===$('material').value);if(!m)throw Error('Select a material');m.rgb=rgb($('rgb'));},{material:$('material').value});
+$('paint').onclick=()=>change('Material updated',s=>{const m=s.materials.find(m=>m.id===$('material').value);if(!m)throw Error('Select a material');const old=m.id;m.rgb=rgb($('rgb'));m.id=$('material-id').value;
+  for(const a of s.assets)for(const b of a.boxes)if(b.material===old)b.material=m.id;
+},{material:$('material-id').value});
 $('new-material').onclick=()=>{const id=nextId(doc.scene.materials,'finish');change('Added '+id,s=>s.materials.push({id,rgb:rgb($('rgb'))}),{material:id});};
 $('new-asset').onclick=()=>{const id=nextId(doc.scene.assets,'asset');change('Added '+id,s=>s.assets.push({id,boxes:[],splats:[]}),{asset:id});};
+$('drop-material').onclick=()=>change('Material removed',s=>{s.materials=s.materials.filter(m=>m.id!==$('material').value);});
+$('rename-asset').onclick=()=>change('Asset renamed',s=>{
+  const old=asset()?.id,a=s.assets.find(v=>v.id===old);if(!a)throw Error('Select an asset');
+  a.id=$('asset-id').value;for(const i of s.instances)if(i.asset===old)i.asset=a.id;
+},{asset:$('asset-id').value});
+$('drop-asset').onclick=()=>change('Asset removed',s=>{s.assets=s.assets.filter(a=>a.id!==$('asset').value);});
 function editPart(kind,action){
   const a=asset();if(!a){notify('Select an asset');return;}
   const n=action==='add'?a[kind].length:index();
@@ -116,6 +138,12 @@ $('apply-part').onclick=()=>editPart($('part').value,'set');$('remove-part').onc
 $('add-box').onclick=()=>editPart('boxes','add');$('add-splat').onclick=()=>editPart('splats','add');
 function guard(action){try{action();}catch(e){notify(e.message);}}
 $('undo').onclick=()=>guard(()=>{if(doc.undo()){revision++;refresh();notify('Previous revision restored');}});
+$('blank').onclick=()=>guard(()=>{
+  doc.replace({format:doc.scene.format,name:'Untitled station',grid:{origin:[-8,-8],size:[16,16],cell:1},
+    spawn:[0,5],yaw:0,relays:[[0,0]],exit:[0,-5],materials:[{id:'steel',rgb:[.33,.46,.49]}],
+    assets:[{id:'block',boxes:[{center:[0,.5,0],size:[1,1,1],material:'steel'}],splats:[]}],instances:[]});
+  revision++;frame();refresh();notify('New level created');
+});
 $('save').onclick=()=>saveFile('fpsjs-scene.json',JSON.stringify(doc.scene));
 $('export-cloud').onclick=()=>guard(()=>{const a=asset();if(!a)throw Error('Select an asset');saveFile(a.id+'.splat',writeSplat(a.splats),'application/octet-stream');});
 $('play').onclick=()=>guard(()=>{if(paths.some(p=>!p.length))throw Error('Connect the start, relays and extraction before play');
@@ -134,8 +162,10 @@ async function openFile(e,cloud){
     }
     if(token!==importToken||atRevision!==revision)return;
     if(cloud){
-      const id=nextId(doc.scene.assets,'cloud');change('Imported '+id,s=>s.assets.push({id,boxes:[],splats:data}),{asset:id});
-      $('part').value='splats';$('part-index').value=1;partFields();
+      const id=nextId(doc.scene.assets,'cloud');
+      if(change('Imported '+id,s=>s.assets.push({id,boxes:[],splats:data}),{asset:id})){
+        $('part').value='splats';$('part-index').value=1;partFields();
+      }
     }else{doc.replace(scene);revision++;frame();refresh();notify('Opened '+doc.scene.name);}
   }catch(error){if(token===importToken&&atRevision===revision)notify(error.message);}
 }
@@ -144,5 +174,6 @@ $('source').onchange=()=>{importToken++;};$('mode').onchange=draw;$('frame').onc
 preview.addEventListener('webglcontextlost',e=>{e.preventDefault();view?.dispose();view=null;notify('Graphics context lost. Floor plan is available.');});
 preview.addEventListener('webglcontextrestored',()=>{setupView();if(view)notify('Preview restored');});
 orbit.attach(preview,draw);frame();setupView();refresh();
+if(openMessage)notify(openMessage);
 new ResizeObserver(draw).observe(preview);new ResizeObserver(drawPlan).observe($('plan'));
 window.addEventListener('pagehide',e=>{if(!e.persisted){importToken++;view?.dispose();view=null;}});

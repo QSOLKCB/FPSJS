@@ -8,7 +8,10 @@ import {chargeField} from '../../modules/radiance/sample.js';
 
 const $=id=>document.getElementById(id),canvas=$('view'),orbit=new OrbitCamera();
 let cloud=chargeField(),name='Charge rings',renderer,pass,request=0;
-orbit.fit(cloud);
+function frameCloud(){
+  const rect=canvas.getBoundingClientRect();orbit.fit(cloud,rect.width/Math.max(1,rect.height));
+}
+frameCloud();
 function draw(){
   if(!renderer||!pass)return;
   const {position,orientation}=orbit.pose();
@@ -23,7 +26,7 @@ function init(){
   catch(e){dispose();$('status').textContent=e.message;}
 }
 function accept(next,label){
-  pass?.setCloud(next);cloud=next;name=label;orbit.fit(cloud);draw();$('status').textContent=label;
+  pass?.setCloud(next);cloud=next;name=label;frameCloud();draw();$('status').textContent=label;
 }
 $('file').onchange=async e=>{
   const token=++request,file=e.target.files[0];e.target.value='';if(!file)return;
@@ -32,7 +35,7 @@ $('file').onchange=async e=>{
     const buffer=await file.arrayBuffer();if(token===request)accept(readSplat(buffer),file.name);
   }catch(error){if(token===request)$('status').textContent=error.message;}
 };
-$('fit').onclick=()=>{orbit.fit(cloud);draw();};
+$('fit').onclick=()=>{frameCloud();draw();};
 $('sample').onclick=()=>{request++;accept(chargeField(),'Charge rings');};
 orbit.attach(canvas,draw);new ResizeObserver(draw).observe(canvas);
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();dispose();$('status').textContent='Graphics context lost.';});
