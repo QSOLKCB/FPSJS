@@ -7,6 +7,7 @@ import json
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from drill_smoke import check_drill
 
 
 def run(site, out):
@@ -220,6 +221,9 @@ def run(site, out):
                 assert not external, external
                 fixture = Path(__file__).resolve().parents[1] / "tests/browser/presentation.js"
                 presentation = page.evaluate(fixture.read_text(encoding="utf-8"))
+                drill = check_drill(page, origin, out)
+                assert not errors, errors
+                assert not external, external
 
                 # A genuine disabled-WebGL browser must not acquire pointer lock.
                 with_disabled_gl = p.chromium.launch(args=["--disable-webgl"])
@@ -245,7 +249,7 @@ def run(site, out):
                     "pointerLockConfirmed": capture, "fallbackHit": True, "replayVerified": True,
                     "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
                     "unavailableWebGLCaptureBlocked": True, "cleanup": counts,
-                    "presentation": presentation, "shotAndImpactCues": cue_starts,
+                    "presentation": presentation, "relayDrill": drill, "shotAndImpactCues": cue_starts,
                     "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()

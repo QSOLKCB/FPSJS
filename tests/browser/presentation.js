@@ -5,6 +5,9 @@ async () => {
   const {SpatialMixer,AUDIO_LIMITS}=await import('/modules/acoustic/mixer.js');
   const {BloomComposite,MAX_SCENE_EDGE}=await import('/modules/fx/composite.js');
   const {Renderer}=await import('/vendor/vanillajs/modules/render-webgl/index.js');
+  const {ProvingGround,NEUTRAL,SOLIDS}=await import('/modules/proving-ground/index.js');
+  const {GroundView}=await import('/modules/proving-ground/render.js');
+  const {ImpactEffects}=await import('/modules/fx/impacts.js');
   const check=(condition,message)=>{if(!condition)throw Error(message);};
 
   const canvas=document.createElement('canvas');
@@ -29,6 +32,38 @@ async () => {
     bloom.present(renderer);
     check(gl.getError()===gl.NO_ERROR,'rejected WebGL draw');
   }finally{bloom.dispose();renderer.dispose();}
+
+  const rangeCanvas=document.createElement('canvas');
+  rangeCanvas.style.cssText='width:640px;height:360px';
+  document.body.append(rangeCanvas);
+  const view=new GroundView(rangeCanvas),rangeGL=view.renderer.gl;
+  const readScene=()=>{
+    const {width,height}=rangeCanvas,bytes=new Uint8Array(width*height*4);
+    rangeGL.readPixels(0,0,width,height,rangeGL.RGBA,rangeGL.UNSIGNED_BYTE,bytes);
+    return bytes;
+  };
+  try{
+    const empty=new ImpactEffects();
+    for(const kind of ['wall','head']){
+      const world=new ProvingGround(),fx=new ImpactEffects(),command=[...NEUTRAL];
+      command[2]=kind==='wall'?1.1:0;command[7]=1;world.step(command);
+      check(world.events.some(e=>e.type==='impact'&&e.part===kind),'missing '+kind+' contact');
+      fx.step(world.events,SOLIDS);
+      if(kind==='wall')for(let i=0;i<30;i++)fx.step([],SOLIDS);
+      view.draw(world,empty);const before=readScene();
+      view.draw(world,fx);const after=readScene();
+      if(kind==='wall'){
+        const mid=(Math.floor(rangeCanvas.height/2)*rangeCanvas.width+Math.floor(rangeCanvas.width/2))*4;
+        pixels.wallBefore=before[mid];pixels.wallAfter=after[mid];
+        check(after[mid]+4<before[mid],'wall decal missing from struck face');
+      }else{
+        let changed=0;for(let i=0;i<before.length;i+=4)if(after[i]>before[i]+4)changed++;
+        pixels.sparkPixels=changed;
+        check(changed>0,'missing pooled sparks in scene');
+      }
+    }
+    check(rangeGL.getError()===rangeGL.NO_ERROR,'rejected range effects draw');
+  }finally{view.dispose();rangeCanvas.remove();}
 
   const rate=48000;
   async function renderCue(name,point,yaw=0){

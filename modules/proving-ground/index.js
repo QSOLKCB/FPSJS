@@ -3,6 +3,7 @@ import {createCharacter,characterConfig,stepCharacter} from '../../vendor/vanill
 import {aabb} from '../../vendor/vanillajs/modules/collision/index.js';
 import {Combat3D} from '../../vendor/vanillajs/modules/combat3d/index.js';
 import {WeaponFeel,WEAPON_FEEL_FORMAT} from '../../vendor/vanillajs/modules/weapon-feel/index.js';
+import {RelayEncounter} from '../intelligence/relay.js';
 
 export const TICK=1/60, MAX_TICKS=36000, PIN='9d95d74b355ec17add32db0b55f0f71130f9c004';
 export const TARGETS=Object.freeze([[0,0,-9],[-4,0,-15],[4,0,-19]].map(Object.freeze));
@@ -49,12 +50,15 @@ export function captureCommand(c,out){
 }
 export class ProvingGround{
   #timerInput;#feelInput;#command=[...NEUTRAL];
-  constructor(){
+  constructor(drill='range'){
+    if(drill!=='range'&&drill!=='relay')throw new RangeError('unknown range drill');
+    this.encounter=drill==='relay'?new RelayEncounter(SOLIDS,TARGETS):null;
     this.player=createCharacter({position:[0,0,3]});this.feel=new WeaponFeel(recipe);
     this.combat=new Combat3D({actors:[{id:'player',team:0,position:[0,0,3],health:100,armour:0},...TARGETS.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids:SOLIDS});
     this.tick=0;this.shots=0;this.hits=0;this.remaining=TARGETS.length;this.state=this.combat.snapshot();
     this.origin=[0,1.62,3];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
-    this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose];this.commands=[null];
+    this.pose={id:'player',position:this.player.position,height:1.8};
+    this.poses=[this.pose,...(this.encounter?.poses??[])];this.commands=[null];
     // Owned scratch records are never published as snapshots.
     this.#timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
     this.#feelInput={actor:'player',origin:this.origin,timer:this.#timerInput,reload:false};
@@ -71,6 +75,7 @@ export class ProvingGround{
     return out;
   }
   get complete(){return this.remaining===0||this.tick>=MAX_TICKS;}
+  get replayFormat(){return this.encounter?RELAY_REPLAY_FORMAT:REPLAY_FORMAT;}
   cancel(){this.feel.cancel();this.combat.cancelTriggers();this.state=this.combat.snapshot();this.view=this.feel.presentation();}
   step(command=NEUTRAL){
     const c=captureCommand(command,this.#command);if(this.complete)return false;
@@ -79,21 +84,31 @@ export class ProvingGround{
     this.move[0]=c[0];this.move[1]=c[1];this.motion.jump=!!c[4];this.motion.crouch=!!c[5];this.motion.sprint=!!c[6];
     stepCharacter(this.player,this.motion,TICK,CONFIG,BOXES);
     this.pose.position=this.player.position;this.pose.height=this.player.halfExtents[1]*2;
+    this.encounter?.step(this.tick,this.player.position);
     this.combat.setPoses(this.poses);
     this.origin[0]=this.player.position[0];this.origin[1]=this.player.position[1]+this.player.eyeHeight;this.origin[2]=this.player.position[2];
     this.feel.setADS(!!c[9]);if(c[7])this.feel.trigger();
     this.#copyTimer(this.#timerInput);this.#feelInput.reload=!!c[8];
     this.commands[0]=this.feel.step(this.#feelInput);
     const events=this.combat.step(this.commands);this.events=events;this.state=this.combat.snapshot();
+    if(this.encounter){
+      this.encounter.observe(events,this.tick);
+      if(this.encounter.pulse)events.push(this.encounter.pulse);
+    }
     const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.#playerTimer().reloadRemaining>0;
     for(const e of events){if(e.source!=='player')continue;if(e.type==='shot'){s.shot=true;this.shots++;}if(e.type==='damage'){s.hit=true;this.hits++;}}
     this.feel.confirm(s);this.view=this.feel.presentation();
     this.remaining=0;for(const a of this.state.actors)if(a.id!=='player'&&a.health>0)this.remaining++;
     this.tick++;return true;
   }
-  snapshot(){return {tick:this.tick,shots:this.shots,hits:this.hits,remaining:this.remaining,player:structuredClone(this.player),combat:structuredClone(this.state),aim:this.feel.aim(),view:this.feel.presentation()};}
+  snapshot(){
+    const result={tick:this.tick,shots:this.shots,hits:this.hits,remaining:this.remaining,player:structuredClone(this.player),combat:structuredClone(this.state),aim:this.feel.aim(),view:this.feel.presentation()};
+    if(this.encounter)result.encounter=this.encounter.snapshot();
+    return result;
+  }
 }
 export const REPLAY_FORMAT='fpsjs.proving-ground.v1';
+export const RELAY_REPLAY_FORMAT='fpsjs.relay-drill.v1';
 export const MAX_EVENTS=MAX_TICKS*2+1, MAX_REPLAY_BYTES=12*1024*1024;
 // Compare JSON values, not object member insertion order. Recursion follows
 // the bounded trusted snapshot, not the shape/depth of untrusted input.
@@ -108,8 +123,8 @@ function sameJSON(expected,actual){
 export function verifyReplay(source){
   if(typeof source!=='string'||source.length>MAX_REPLAY_BYTES||new TextEncoder().encode(source).length>MAX_REPLAY_BYTES)throw new RangeError('replay size');
   const tape=JSON.parse(source);
-  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||tape.format!==REPLAY_FORMAT||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
-  const world=new ProvingGround();let cancelled=false;
+  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||![REPLAY_FORMAT,RELAY_REPLAY_FORMAT].includes(tape.format)||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
+  const world=new ProvingGround(tape.format===RELAY_REPLAY_FORMAT?'relay':'range');let cancelled=false;
   for(const e of tape.events){if(e===null){if(cancelled)throw new TypeError('duplicate cancellation');world.cancel();cancelled=true;}else{if(!world.step(e))throw new RangeError('ticks after completion');cancelled=false;}}
   const actual=world.snapshot();if(!sameJSON(actual,tape.result))throw new Error('replay result mismatch');
   return actual;

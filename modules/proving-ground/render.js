@@ -5,8 +5,19 @@ import {SOLIDS,TARGETS} from './index.js';
 import {ImpactMeshes} from '../fx/impacts.js';
 import {BloomComposite} from '../fx/composite.js';
 import {WALKWAY} from '../acoustic/footsteps.js';
+import {RELAY_PAD} from '../intelligence/relay.js';
 
-// Renderer receives simulation-owned data read-only. Geometry is uploaded once.
+const idleLamp=[.12,1.22,1.05],relayLamp=[2,1.65,.38];
+function targetGeometry(stream,x,y,z,signalling){
+  stream.reset();
+  stream.appendXYZRGB(x,y+.7,z,.7,1.4,.7,.55,.23,.09);
+  stream.appendXYZRGB(x,y+1.6,z,.48,.4,.48,.9,.57,.18);
+  const lamp=signalling?relayLamp:idleLamp;
+  stream.appendXYZRGB(x,y+1.1,z+.356,.39,.10,.012,lamp[0],lamp[1],lamp[2]);
+  return stream.view();
+}
+
+// Static geometry is retained. Moving targets stream into their original buffers.
 export class GroundView{
   constructor(canvas){
     this.renderer=new Renderer(canvas);this.canvas=canvas;
@@ -25,13 +36,9 @@ export class GroundView{
     }
     for(let x=-7;x<=7;x+=2)stream.appendXYZRGB(x,3.9,-24.46,.65,.12,.03,.85,.59,.24);
     this.staticMesh=this.renderer.mesh(stream.view());
-    this.targets=TARGETS.map(([x,y,z])=>{
-      stream.reset();
-      stream.appendXYZRGB(x,y+.7,z,.7,1.4,.7,.55,.23,.09);
-      stream.appendXYZRGB(x,y+1.6,z,.48,.4,.48,.9,.57,.18);
-      stream.appendXYZRGB(x,y+1.1,z+.356,.39,.10,.012,.12,.85,.78);
-      return this.renderer.mesh(stream.view());
-    });
+    this.targetStream=new BoxVertexStream(3);
+    this.targets=TARGETS.map(([x,y,z],i)=>({id:'target-'+i,x,y,z,signalling:false,
+      mesh:this.renderer.mesh(targetGeometry(this.targetStream,x,y,z,false))}));
     this.options={fog:.009,fov:1.15,resolution:1};this.disposed=false;
   }
   draw(world,effects=null){
@@ -47,8 +54,25 @@ export class GroundView{
     const composite=effects&&this.bloom?.begin();
     this.fxProfile=effects?(composite?'bloom':'direct'):'classic';
     this.renderer.draw(this.staticMesh);
-    // Combat3D sorts actor IDs; target order is stable by id.
-    for(let i=0;i<this.targets.length;i++)if(world.state.actors[i+1].health>0)this.renderer.draw(this.targets[i]);
+    if(world.encounter){
+      if(!this.pad){
+        const [x,z]=RELAY_PAD,stream=new BoxVertexStream(2);
+        stream.appendXYZRGB(x,.025,z,1.2,.014,.12,.93,.77,.23);
+        stream.appendXYZRGB(x,.026,z,.12,.014,1.2,.93,.77,.23);
+        this.pad=this.renderer.mesh(stream.view());
+      }
+      this.renderer.draw(this.pad);
+    }
+    for(const target of this.targets){
+      const actor=world.state.actors.find(a=>a.id===target.id);
+      if(!actor||actor.health<=0)continue;
+      const [x,y,z]=actor.position,signalling=world.encounter?.active===actor.id;
+      if(target.x!==x||target.y!==y||target.z!==z||target.signalling!==signalling){
+        this.renderer.update(target.mesh,targetGeometry(this.targetStream,x,y,z,signalling));
+        target.x=x;target.y=y;target.z=z;target.signalling=signalling;
+      }
+      this.renderer.draw(target.mesh);
+    }
     if(effects)this.impacts.draw(effects);
     if(composite)this.bloom.present(this.renderer);
   }

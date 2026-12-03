@@ -32,6 +32,7 @@ export class RangeSound {
       for(const event of world.events){
         if(event.type==='shot')this.mixer.play('shot',event.origin);
         if(event.type==='impact')this.mixer.play('impact',event.point);
+        if(event.type==='relay')this.mixer.play('relay',event.point);
       }
     }catch{this.pause();this.report('unavailable');}
   }

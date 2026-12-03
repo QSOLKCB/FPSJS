@@ -10,7 +10,8 @@
   <div class="gun" id="gun" aria-hidden="true"></div>
   <div class="hud">
     <div class="panel"><span class="eyebrow">PROVING GROUND / 001</span><br>
-      <span id="targets">Targets: 3</span><br><span id="score">Hits: 0 / Shots: 0</span></div>
+      <span id="targets">Targets: 3</span><br><span id="score">Hits: 0 / Shots: 0</span>
+      <div id="relay-status" hidden></div></div>
     <div class="panel right"><span id="ammo">8 / 48</span><br>
       <span id="clock">00:00</span><br><span id="perf">Frame samples: 0</span></div>
   </div>
@@ -34,7 +35,7 @@
         <button id="restart">Restart</button><button id="save">Save replay</button>
       </div>
       <p><label>Verify local replay <input type="file" id="load" accept=".json,application/json"></label></p>
-      <p><a href="../../">Return to foundry</a></p>
+      <p><a id="drill-link" href="?drill=relay">Open relay drill</a> · <a href="../../">Return to foundry</a></p>
     </section>
   </div>
 </main>

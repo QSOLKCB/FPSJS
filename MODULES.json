@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.8.0-candidate",
+  "release": "0.9.0-candidate",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -40,6 +40,11 @@
     "spatial-mixer": {
       "entry": "modules/acoustic/mixer.js",
       "environment": "browser-web-audio",
+      "status": "experimental"
+    },
+    "relay-encounter": {
+      "entry": "modules/intelligence/relay.js",
+      "environment": "pure-js",
       "status": "experimental"
     }
   },

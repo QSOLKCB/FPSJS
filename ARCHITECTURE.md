@@ -22,6 +22,8 @@ Use a right-handed +Y-up, -Z-forward convention in metres; document coordinate t
 
 A replay binds ruleset, initial state, seed, tick commands and version identities. Same-runtime replay parity is the initial target. Changes in presentation quality must not change authoritative commands or state hashes.
 
+The relay drill advances its encounter on each accepted Proving Ground tick. It sends the resulting drone poses to Combat3D before hit resolution. Rendering reads the committed actor snapshot. Impact effects and Web Audio consume the events of each accepted tick, including ticks between display frames. The drill selects a separate replay format at construction. [Range systems](docs/RANGE_SYSTEMS.md)
+
 ## Rendering capabilities
 
 - CLASSIC: textured geometry and baked lights/lightmaps.

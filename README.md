@@ -12,7 +12,9 @@ FPSJS is a planned 3D PureJS companion engine for first-person games, from textu
 
 ## Status
 
-FPS-BOOTSTRAP-001 implementation candidate: [Proving Ground](demos/proving-ground/) is an original playable target range with fixed 60 Hz combat, local replay verification and retained WebGL geometry. See [implementation and limitations](docs/BOOTSTRAP_IMPLEMENTATION.md). No release, deployed build or measured performance is claimed until verification and owner acceptance.
+[Proving Ground](demos/proving-ground/) offers a stationary target range and a [Relay Drill](demos/proving-ground/?drill=relay) with three mobile training drones. Both support 60 Hz simulation and local replay export and verification. Select **Spatial sound** before play to hear the floor change from steel to stone as you step off the central walkway. The pause menu also lets you switch impact effects, fog and bloom on or off.
+
+The v0.7.0–v0.9.0 candidates implement FX-001, ACOUSTIC-001 and INTELLIGENCE-001 on the pinned arena. The relay drill has its own replay identity. Existing range recordings use the original stationary rules. [Range systems and verification](docs/RANGE_SYSTEMS.md) · [Bootstrap implementation](docs/BOOTSTRAP_IMPLEMENTATION.md)
 
 FPSJS is independently developed and released. [VANILLAJS](https://github.com/QSOLKCB/VANILLAJS) remains unchanged. The first pinned dependency is its v3.5.0 release, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`. No floating main, CDN imports or compulsory framework.
 

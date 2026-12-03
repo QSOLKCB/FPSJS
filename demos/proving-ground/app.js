@@ -6,15 +6,24 @@ import {GroundView,FrameSamples,frameDisplayKey} from '../../modules/proving-gro
 import {GroundClock} from '../../modules/proving-ground/clock.js';
 import {ReplayLog} from '../../modules/proving-ground/replay-log.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
+const relay=new URLSearchParams(location.search).get('drill')==='relay';
+const drill=relay?'relay':'range',title=relay?'RELAY DRILL':'PROVING GROUND';
+if(relay){
+  document.title='FPSJS — Relay Drill';$('heading').textContent=title;
+  $('objective').textContent='Clear three moving training drones. Approach a drone or fire to send one towards the gold relay pad. Its chest light turns gold while it carries the signal.';
+  $('drill-link').href='./';$('drill-link').textContent='Open stationary range';
+  $('relay-status').hidden=false;
+}
 const clock=new GroundClock(),samples=new FrameSamples();
 const effects=new ImpactEffects(),fxSwitch=$('fx');
 const sound=new RangeSound(state=>{
   canvas.dataset.audio=state;
-  $('sound-status').textContent=state==='unavailable'?'Audio unavailable. The range is silent.':'';
+  if(state==='unavailable')$('sound-status').textContent='Audio unavailable. The range is silent.';
+  else if(state==='on'||!$('sound').checked)$('sound-status').textContent='';
 });
 const soundSwitch=$('sound');
 soundSwitch.onchange=()=>{if(!soundSwitch.checked)sound.pause();};
-let world=new ProvingGround(),tape=new ReplayLog(world),view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0,replayGeneration=0;
+let world=new ProvingGround(drill),tape=new ReplayLog(world),view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0,replayGeneration=0;
 const keys=new Set(),edges=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
 const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const hudNodes={ammo:$('ammo'),targets:$('targets'),score:$('score'),clock:$('clock'),perf:$('perf')};
@@ -33,6 +42,10 @@ function invalidateHUD(){hud.ammo=hud.reserve=hud.targets=hud.shots=hud.hits=hud
   hud.reloading=hud.hit=hud.flash=hud.perf=null;hud.ads=hud.recoil=hud.perfKey=NaN;}
 function writePerf(value){if(hud.perf!==value){hud.perf=value;hudNodes.perf.textContent=value;}}
 function updateHUD(){
+  if(world.encounter&&(hud.active!==world.encounter.active||hud.deliveries!==world.encounter.deliveries)){
+    hud.active=world.encounter.active;hud.deliveries=world.encounter.deliveries;
+    $('relay-status').textContent='Relays: '+hud.deliveries+(hud.active?' · signal in transit':' · patrolling');
+  }
   const timer=world.state.weapons.find(w=>w.actor==='player').timers[0],reloading=timer.reloadRemaining>0;
   if(hud.ammo!==timer.ammo||hud.reserve!==timer.reserve||hud.reloading!==reloading){
     hud.ammo=timer.ammo;hud.reserve=timer.reserve;hud.reloading=reloading;
@@ -57,7 +70,7 @@ function pause(message='Paused. Choose a mode to resume.',release=true){
   if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
   overlay.hidden=false;syncReady();
   status.textContent=tape.faulted?message+' Recording faulted; restart required.':message;
-  $('heading').textContent=tape.faulted?'RECORDING FAULT':world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':'PROVING GROUND';
+  $('heading').textContent=tape.faulted?'RECORDING FAULT':world.remaining===0?'RANGE CLEARED':world.complete?'TIME LIMIT':title;
   if(!tape.faulted)updateHUD();
 }
 function ready(){return !disposed&&!contextLost&&!!view&&!world.complete&&!tape.faulted;}
@@ -122,8 +135,8 @@ function frame(now){
     if(running)raf=requestAnimationFrame(frame);
   }catch(e){pause('Runtime error: '+e.message);}
 }
-$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();tape=new ReplayLog(world);effects.reset();samples.clear();invalidateHUD();writePerf('Frame samples: 0');$('heading').textContent='PROVING GROUND';draw();updateHUD();syncReady();status.textContent='Fresh range. Choose a mode.';};
-$('save').onclick=()=>{let source;try{source=tape.serialize();}catch(e){status.textContent='Replay unavailable: '+e.message;syncReady();return;}const blob=new Blob([source],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround(drill);tape=new ReplayLog(world);effects.reset();samples.clear();invalidateHUD();writePerf('Frame samples: 0');$('heading').textContent=title;draw();updateHUD();syncReady();status.textContent='Fresh range. Choose a mode.';};
+$('save').onclick=()=>{let source;try{source=tape.serialize();}catch(e){status.textContent='Replay unavailable: '+e.message;syncReady();return;}const blob=new Blob([source],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=relay?'fpsjs-relay-drill.json':'fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;syncReady();});
 canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);draw();contextLost=false;status.textContent=tape.faulted?'Recording faulted; restart required.':'WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
