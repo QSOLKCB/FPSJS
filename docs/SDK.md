@@ -1,6 +1,6 @@
 # FPSJS v1 SDK · The First-Person Revolution
 
-Signal Station is the reference game for the v1 scene SDK. Its three coils, gantries and housing are original procedural assets. The game and Foundry import the same compiler, collision queries and WebGL renderer. The older range, basin and moving drill retain their own rules and replay formats. The candidate version is `1.0.0-rc.1`.
+Signal Station is the reference game for the v1 scene SDK. Its three coils, gantries and housing are original procedural assets. The game and Foundry import the same compiler, collision queries and WebGL renderer. The older range, basin and moving drill retain their own rules and replay formats. The SDK version is `1.0.0`.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ view.dispose();
 
 | Export | Contract |
 | --- | --- |
-| `SDK_VERSION`, `SCENE_FORMAT`, `LIMITS` | Candidate version, public scene identity and admission limits. |
+| `SDK_VERSION`, `SCENE_FORMAT`, `LIMITS` | SDK version, public scene identity and admission limits. |
 | `admitScene(data)`, `readScene(text)` | Validate and detach a plain object or bounded UTF-8 JSON text. Return a deeply frozen scene. |
 | `compileScene(scene)` | Return the admitted scene, transformed boxes, transformed splats and planar floor queries. Identical admitted objects reuse their compiled world. |
 | `world.floor.clear(a,b)`, `.route(a,b)`, `.move(position,delta)` | XZ world metres. Query a swept standing footprint, find a route through clear edges, or move by up to one metre from a valid position with wall sliding. A route includes its input endpoints, or is empty if disconnected. |

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "1.0.0-rc.1",
+  "release": "1.0.0",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -80,7 +80,7 @@
     "sdk": {
       "entry": "modules/sdk/index.js",
       "environment": "native-es-module",
-      "status": "release-candidate"
+      "status": "stable"
     },
     "radiance": {
       "entry": "modules/radiance/splats.js",
@@ -95,7 +95,7 @@
     "hybrid-scene": {
       "entry": "modules/hybrid/world.js",
       "environment": "pure-js",
-      "status": "release-candidate"
+      "status": "stable"
     },
     "hybrid-view": {
       "entry": "modules/hybrid/view.js",
@@ -105,7 +105,7 @@
     "signal-mission": {
       "entry": "modules/sdk/mission.js",
       "environment": "pure-js",
-      "status": "release-candidate"
+      "status": "stable"
     },
     "boomer-adapter": {
       "entry": "modules/interop/boomer.js",

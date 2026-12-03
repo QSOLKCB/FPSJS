@@ -1,6 +1,6 @@
 # FPSJS architecture
 
-The v1.0.0 candidate adds an offline scene SDK and Signal Station alongside the Proving Ground range. [Public API and technical review](docs/SDK.md)
+FPSJS v1.0.0 adds an offline scene SDK and Signal Station alongside the Proving Ground range. [Public API and technical review](docs/SDK.md)
 
 ## Dependency direction
 

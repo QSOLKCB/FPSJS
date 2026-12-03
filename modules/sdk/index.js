@@ -8,4 +8,4 @@ export {gaussian,readSplat,writeSplat,SPLAT_LIMIT,SPLAT_BYTES} from '../radiance
 export {OrbitCamera,orientation} from '../radiance/orbit.js';
 export {GroundClock} from '../proving-ground/clock.js';
 export {SignalMission,verifyRun,RUN_FORMAT,RUN_BYTES,MAX_TICKS} from './mission.js';
-export const SDK_VERSION='1.0.0-rc.1';
+export const SDK_VERSION='1.0.0';
