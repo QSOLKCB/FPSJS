@@ -7,6 +7,7 @@ import json
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from drill_smoke import check_drill
 
 
 def exercise_basin(page, origin, out):
@@ -14,9 +15,10 @@ def exercise_basin(page, origin, out):
     page.get_by_role("link", name="Enter Relay Basin").click()
     page.wait_for_function("document.querySelector('#view').dataset.renderer === 'ready'")
     assert page.locator("#heading").inner_text() == "RELAY BASIN"
+    page.locator("#fx").uncheck()  # Isolate retained course geometry from streamed impact vertices.
     pixels = Path(__file__).with_name("scene_pixels.js").read_text(encoding="utf-8")
     before = page.evaluate("window.__fpsjsUploads")
-    assert before == {"bufferData": 4, "bufferSubData": 4}, before
+    assert before == {"bufferData": 7, "bufferSubData": 4}, before
     first = page.evaluate(pixels)
     for key in ("modelPixels", "regionPixels", "terrainPixels"):
         assert first[key] > 0, first
@@ -64,7 +66,7 @@ def exercise_basin(page, origin, out):
     assert page.locator("#detail").input_value() == "fine"
     assert page.locator("#regions").is_checked()
     assert page.evaluate(pixels) == first, "different output after GL restoration"
-    assert page.evaluate("window.__fpsjsUploads") == {"bufferData": 8, "bufferSubData": 8}
+    assert page.evaluate("window.__fpsjsUploads") == {"bufferData": 11, "bufferSubData": 8}
     page.goto(origin + "/demos/proving-ground/")
     page.locator("#load").set_input_files(str(replay))
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
@@ -108,6 +110,14 @@ def run(site, out):
                     }
                     window.__fpsjsUploads = uploads;
                     window.__fpsjsGLCounts = counts;
+                    window.__fpsjsCueStarts = 0;
+                    const start = AudioBufferSourceNode.prototype.start;
+                    AudioBufferSourceNode.prototype.start = function(...args) {
+                        const result = start.apply(this,args);
+                        window.__fpsjsCueStarts++;
+                        return result;
+                    };
+
                 })()""")
                 errors = []
                 external = []
@@ -134,6 +144,11 @@ def run(site, out):
                             }));
                         });
                     }""")
+                    assert page.locator("#view").get_attribute("data-fx") == "bloom"
+                    page.locator("#fx").uncheck()
+                    assert page.locator("#view").get_attribute("data-fx") == "classic"
+                    page.locator("#fx").check()
+                    page.locator("#sound").check()
                     assert page.locator("#profile").input_value() == "baked"
                     for value in ("lit", "shadow", "baked"):
                         page.locator("#profile").select_option(value)
@@ -152,12 +167,15 @@ def run(site, out):
                     })"""), "page errors:", errors, flush=True)
                     page.screenshot(path=str(out / "startup-failure.png"))
                     raise
+                page.wait_for_function("document.querySelector('#view').dataset.audio === 'on'")
                 page.keyboard.press("v")
                 assert page.locator("#profile-name").inner_text() == "Procedural materials"
                 page.wait_for_timeout(150)
                 assert page.locator("#score").inner_text() == "Hits: 0 / Shots: 0"
                 page.keyboard.press("f")
                 page.wait_for_function("document.querySelector('#score').textContent === 'Hits: 1 / Shots: 1'")
+                cue_starts = page.evaluate("window.__fpsjsCueStarts")
+                assert cue_starts == 2
                 page.screenshot(path=str(out / "range.png"))
                 page.keyboard.press("Escape")
                 page.locator("#overlay").wait_for(state="visible")
@@ -273,11 +291,11 @@ def run(site, out):
                 page.wait_for_function("document.pointerLockElement === null")
                 page.goto(origin + "/")
                 counts = page.evaluate("JSON.parse(sessionStorage.getItem('fpsjs-cleanup'))")
-                assert counts == {"createBuffer": 4, "deleteBuffer": 4,
-                                  "createProgram": 6, "deleteProgram": 6,
-                                  "createTexture": 3, "deleteTexture": 3,
-                                  "createFramebuffer": 1, "deleteFramebuffer": 1,
-                                  "createRenderbuffer": 1, "deleteRenderbuffer": 1,
+                assert counts == {"createBuffer": 7, "deleteBuffer": 7,
+                                  "createProgram": 7, "deleteProgram": 7,
+                                  "createTexture": 4, "deleteTexture": 4,
+                                  "createFramebuffer": 2, "deleteFramebuffer": 2,
+                                  "createRenderbuffer": 2, "deleteRenderbuffer": 2,
                                   "persisted": "false"}, counts
                 scene = exercise_basin(page, origin, out)
                 assert not errors, errors
@@ -370,13 +388,18 @@ def run(site, out):
                     assert disabled.locator("#status").inner_text() == message
                 finally:
                     with_disabled_gl.close()
+                page.goto(origin + "/")
+                fixture = Path(__file__).resolve().parents[1] / "tests/browser/presentation.js"
+                presentation = page.evaluate(fixture.read_text())
+                drill = check_drill(page, origin, out)
+                assert not errors and not external, (errors, external)
                 (out / "report.json").write_text(json.dumps({
                     "browser": browser.version, "renderer": gpu,
                     "pointerLockConfirmed": capture, "fallbackHit": True, "replayVerified": True,
                     "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
                     "unavailableWebGLCaptureBlocked": True, "shadowFallbackAndRestore": True,
                     "releasedShadowReceiverPixels": shadow_pixels, "cleanup": counts,
-                    "scene": scene, "externalRequests": external, "pageErrors": errors
+                    "presentation": presentation, "relayDrill": drill, "shotAndImpactCues": cue_starts, "scene": scene, "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()
         finally:

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import {BloomComposite} from '../fx/composite.js';
+import {ImpactMeshes} from '../fx/impacts.js';
+import {RELAY_PAD} from '../intelligence/relay.js';
+import {box} from './mesh.js';
 import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
 import {perspective,viewMatrix,multiplyMatrices} from '../../vendor/vanillajs/modules/math/index.js';
 import {MaterialPass} from '../materials/pass.js';
@@ -20,6 +24,10 @@ export class GroundView {
     const atlas=new MeshAtlas();
     this.environment=new RangeEnvironment(atlas,this.course);
     this.actors=new ActorDisplay(atlas);
+    this.pad=atlas.part(out=>{
+      const [x,z]=RELAY_PAD,color=[.93,.77,.23];
+      box(out,x,.025,z,1.2,.014,.12,color);box(out,x,.026,z,.12,.014,1.2,color);
+    },false,'paint');
     this.viewmodels=buildViewmodels(atlas);
     const structure=packBoxes(arenaBoxes(this.course));
     structure.chartSize=this.course===BASIN ? BASIN_CHART_SIZE : CHART_SIZE;
@@ -57,17 +65,28 @@ export class GroundView {
     this.actors.draw(this.painter,world,false,true);
   };
 
-  draw(world,settings=DEFAULT_VISUAL) {
+  draw(world,settings=DEFAULT_VISUAL,effects=null) {
     if (this.disposed) return;
     if (world.course!==this.course) throw Error('renderer course mismatch');
     const {gl}=this.renderer, pass=this.profile==='flat' ? null : this.materials;
+    if(effects&&!this.impacts){
+      this.impacts=new ImpactMeshes(this.renderer);
+      try{this.bloom=new BloomComposite(gl);}catch{this.bloom=null;}
+    }
+    this.options.fog=effects ? .035 : .009;
     this.options.fov=world.view.fov;
     if (pass) {
-      pass.begin(world,this.profile,this.staticCasters,this.#drawActorShadows);
+      pass.begin(world,this.profile,this.staticCasters,this.#drawActorShadows,this.options.fog);
+    } else {
+      this.renderer.begin(world.origin,world.aim.orientation,this.options);
+    }
+    const composite=effects&&this.bloom?.begin();
+    this.fxProfile=effects?(composite?'bloom':'direct'):'classic';
+    if(pass){
+      gl.bindTexture(gl.TEXTURE_2D,pass.texture);
       pass.draw(this.staticMesh,0);
       pass.bindGroup(1);
     } else {
-      this.renderer.begin(world.origin,world.aim.orientation,this.options);
       this.renderer.draw(this.staticMesh);
     }
     const aspect=this.canvas.width/this.canvas.height;
@@ -88,6 +107,13 @@ export class GroundView {
     }
     this.environment.draw(this.painter,world.origin,settings.detail);
 
+    if(world.encounter)this.painter.draw(this.pad);
+    if(effects){
+      gl.uniformMatrix4fv(this.renderer.vp,false,clip);
+      this.impacts.draw(effects);
+      this.painter.bind();
+    }
+
     // Camera-space pass has its own depth and projection, even against a wall.
     gl.clear(gl.DEPTH_BUFFER_BIT);
     if (aspect!==this.rigAspect) {
@@ -96,11 +122,13 @@ export class GroundView {
     }
     this.painter.camera(this.rigClip);
     drawViewmodel(this.painter,this.viewmodels,world,settings.model,aspect);
+    if(composite)this.bloom.present(this.renderer);
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed=true;
+    this.bloom?.dispose();
     this.materials?.dispose();
     this.renderer.dispose();
   }

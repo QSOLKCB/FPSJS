@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createCharacter,characterConfig,stepCharacter} from '../../vendor/vanillajs/modules/character/index.js';
+import {RelayEncounter} from '../intelligence/relay.js';
 import {RANGE,BASIN,BASIN_V1,courseById} from './courses.js';
 import {Combat3D} from '../../vendor/vanillajs/modules/combat3d/index.js';
 import {WeaponFeel,WEAPON_FEEL_FORMAT} from '../../vendor/vanillajs/modules/weapon-feel/index.js';
@@ -45,8 +46,10 @@ export class ProvingGround{
   get course(){return this.#course;}
   #timerInput;#feelInput;#command=[...NEUTRAL];
   constructor(courseId=RANGE.id){
-    this.#course=courseById(courseId);
+    this.#course=courseById(courseId==='relay'?RANGE.id:courseId);
     const {spawn,targets,solids}=this.#course;
+    this.encounter=courseId==='relay'?new RelayEncounter(solids,targets):null;
+    this.events=[];
     this.player=createCharacter({position:spawn});this.feel=new WeaponFeel(recipe);
     this.combat=new Combat3D({actors:[{id:'player',team:0,position:spawn,health:100,armour:0},...targets.map((position,i)=>({id:'target-'+i,team:1,position:[...position],health:100,armour:0}))],weapons:recipe.profiles.map(p=>p.weapon),solids});
     // Latest confirmed impact per range actor, indexed by identity. Presentation
@@ -54,7 +57,7 @@ export class ProvingGround{
     this.impacts=new Map(targets.map((_,i)=>['target-'+i,{tick:-Infinity,part:null}]));
     this.tick=0;this.shots=0;this.hits=0;this.remaining=targets.length;this.state=this.combat.snapshot();
     this.origin=[spawn[0],spawn[1]+this.player.eyeHeight,spawn[2]];this.move=[0,0];this.motion={move:this.move,jump:false,crouch:false,sprint:false};
-    this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose];this.commands=[null];
+    this.pose={id:'player',position:this.player.position,height:1.8};this.poses=[this.pose,...(this.encounter?.poses??[])];this.commands=[null];
     // Owned scratch records are never published as snapshots.
     this.#timerInput={ammo:0,reserve:0,magazineSize:0,cooldown:0,reloadRemaining:0,phase:'ready'};
     this.#feelInput={actor:'player',origin:this.origin,timer:this.#timerInput,reload:false};
@@ -69,6 +72,7 @@ export class ProvingGround{
     out.cooldown=t.cooldown;out.reloadRemaining=t.reloadRemaining;out.phase=t.phase;
     return out;
   }
+  get replayFormat(){return this.encounter?RELAY_REPLAY_FORMAT:this.course.replayFormat;}
   get complete(){return this.remaining===0||this.tick>=MAX_TICKS;}
   cancel(){this.feel.cancel();this.combat.cancelTriggers();this.state=this.combat.snapshot();this.view=this.feel.presentation();}
   step(command=NEUTRAL){
@@ -78,12 +82,15 @@ export class ProvingGround{
     this.move[0]=c[0];this.move[1]=c[1];this.motion.jump=!!c[4];this.motion.crouch=!!c[5];this.motion.sprint=!!c[6];
     stepCharacter(this.player,this.motion,TICK,CONFIG,this.#course.boxes);
     this.pose.position=this.player.position;this.pose.height=this.player.halfExtents[1]*2;
+    this.encounter?.step(this.tick,this.player.position);
     this.combat.setPoses(this.poses);
     this.origin[0]=this.player.position[0];this.origin[1]=this.player.position[1]+this.player.eyeHeight;this.origin[2]=this.player.position[2];
     this.feel.setADS(!!c[9]);if(c[7])this.feel.trigger();
     this.#copyTimer(this.#timerInput);this.#feelInput.reload=!!c[8];
     this.commands[0]=this.feel.step(this.#feelInput);
     const events=this.combat.step(this.commands);this.state=this.combat.snapshot();
+    this.events=events;
+    if(this.encounter){this.encounter.observe(events,this.tick);if(this.encounter.pulse)events.push(this.encounter.pulse);}
     const s=this.summary;s.shot=false;s.hit=false;s.damage=0;s.reloading=this.#playerTimer().reloadRemaining>0;
     for(const e of events){
       if(e.source!=='player')continue;
@@ -98,8 +105,11 @@ export class ProvingGround{
     this.remaining=0;for(const a of this.state.actors)if(a.id!=='player'&&a.health>0)this.remaining++;
     this.tick++;return true;
   }
-  snapshot(){return {tick:this.tick,shots:this.shots,hits:this.hits,remaining:this.remaining,player:structuredClone(this.player),combat:structuredClone(this.state),aim:this.feel.aim(),view:this.feel.presentation()};}
+  snapshot(){const result={tick:this.tick,shots:this.shots,hits:this.hits,remaining:this.remaining,player:structuredClone(this.player),combat:structuredClone(this.state),aim:this.feel.aim(),view:this.feel.presentation()};
+    if(this.encounter)result.encounter=this.encounter.snapshot();
+    return result;}
 }
+export const RELAY_REPLAY_FORMAT='fpsjs.relay-drill.v1';
 export const MAX_EVENTS=MAX_TICKS*2+1, MAX_REPLAY_BYTES=12*1024*1024;
 // Compare JSON values, not object member insertion order. Recursion follows
 // the bounded trusted snapshot, not the shape/depth of untrusted input.
@@ -114,8 +124,8 @@ function sameJSON(expected,actual){
 export function verifyReplay(source){
   if(typeof source!=='string'||source.length>MAX_REPLAY_BYTES||new TextEncoder().encode(source).length>MAX_REPLAY_BYTES)throw new RangeError('replay size');
   const tape=JSON.parse(source);
-  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||![REPLAY_FORMAT,BASIN.replayFormat,BASIN_V1.replayFormat].includes(tape.format)||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
-  const world=new ProvingGround(tape.format===REPLAY_FORMAT ? RANGE.id : tape.format===BASIN_V1.replayFormat ? BASIN_V1.id : BASIN.id);let cancelled=false;
+  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||![REPLAY_FORMAT,RELAY_REPLAY_FORMAT,BASIN.replayFormat,BASIN_V1.replayFormat].includes(tape.format)||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
+  const world=new ProvingGround(tape.format===RELAY_REPLAY_FORMAT ? 'relay' : tape.format===REPLAY_FORMAT ? RANGE.id : tape.format===BASIN_V1.replayFormat ? BASIN_V1.id : BASIN.id);let cancelled=false;
   for(const e of tape.events){if(e===null){if(cancelled)throw new TypeError('duplicate cancellation');world.cancel();cancelled=true;}else{if(!world.step(e))throw new RangeError('ticks after completion');cancelled=false;}}
   const actual=world.snapshot();if(!sameJSON(actual,tape.result))throw new Error('replay result mismatch');
   return actual;

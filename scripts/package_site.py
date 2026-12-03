@@ -7,7 +7,9 @@ from pathlib import Path
 from verify_vendor import verify
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
+FILES = ("MODULES.json", "modules/fx/impacts.js", "modules/fx/composite.js", "modules/proving-ground/sound.js",
+         "modules/acoustic/footsteps.js", "modules/acoustic/mixer.js", "modules/intelligence/relay.js",
+         "index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
          "demos/proving-ground/index.html", "demos/proving-ground/app.js",
          "modules/proving-ground/index.js", "modules/proving-ground/render.js",
          "modules/proving-ground/courses.js", "modules/proving-ground/environment.js",

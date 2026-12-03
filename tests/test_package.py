@@ -1,4 +1,5 @@
 import shutil
+import json
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,8 @@ class PackageTest(unittest.TestCase):
                 p.relative_to(root).as_posix() for p in (root / "vendor").rglob("*") if p.is_file()
             }
             self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}, expected)
+            modules = json.loads((out / "MODULES.json").read_text())["modules"]
+            self.assertTrue(all((out / module["entry"]).is_file() for module in modules.values()))
 
     def test_vendor_checkout_with_autocrlf(self):
         with tempfile.TemporaryDirectory() as tmp:

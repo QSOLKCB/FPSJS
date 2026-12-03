@@ -43,6 +43,7 @@ void main() {
 }`;
 const fragment = `
 precision mediump float;
+uniform float fog;
 uniform sampler2D atlas;
 varying vec3 tint, tileUV;
 varying float depth;
@@ -78,7 +79,7 @@ void main() {
   // Signal strips are emissive. Other materials receive cool fill and a warm key.
   if (abs(tileUV.z - 6.0) > 0.5) albedo *= vec3(0.50, 0.57, 0.66) + vec3(0.91, 0.77, 0.61) * irradiance;
 #endif
-  gl_FragColor = vec4(mix(vec3(0.018, 0.03, 0.05), albedo, exp(-max(0.0, depth) * 0.009)), 1.0);
+  gl_FragColor = vec4(mix(vec3(0.018, 0.03, 0.05), albedo, exp(-max(0.0, depth) * fog)), 1.0);
 }`;
 
 // Dominant-face UVs for original articulated parts. Coordinates stay local
@@ -180,7 +181,7 @@ export class MaterialPass {
     const attr = name => gl.getAttribLocation(program, name);
     const uniform = name => gl.getUniformLocation(program, name);
     const locations = {program, surface: attr('surface'), normal: attr('normal'), chart: attr('chart'),
-      vp: uniform('vp'), model: uniform('model'), lightVP: uniform('lightVP')};
+      vp: uniform('vp'), model: uniform('model'), fog: uniform('fog'), lightVP: uniform('lightVP')};
     gl.useProgram(program);
     gl.uniform1i(uniform('atlas'), 0);
     if (profile !== 'material') gl.uniform3fv(uniform('keyDirection'), KEY_DIRECTION);
@@ -189,7 +190,7 @@ export class MaterialPass {
     this.programs.set(profile, locations);
   }
 
-  begin(world, profile, meshes, drawActors) {
+  begin(world, profile, meshes, drawActors, fog=.009) {
     this.active = this.programs.get(profile);
     if (profile === 'shadow') this.lights.shadow.render(world,meshes,drawActors);
     const {gl, canvas} = this.renderer;
@@ -202,6 +203,7 @@ export class MaterialPass {
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.active.program);
+    gl.uniform1f(this.active.fog,fog);
     gl.uniformMatrix4fv(this.active.model,false,IDENTITY);
     if (profile === 'baked' || profile === 'shadow') {
       gl.activeTexture(gl.TEXTURE1);

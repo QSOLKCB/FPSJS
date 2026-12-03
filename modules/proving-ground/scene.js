@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {BoxVertexStream} from '../../vendor/vanillajs/modules/render-packing/index.js';
+import {WALKWAY} from '../acoustic/footsteps.js';
 import {RANGE} from './courses.js';
 
 const box = (surface, center, size, color) => ({surface, center, size, color});
@@ -15,6 +16,8 @@ export function arenaBoxes(course) {
     return {...box(surface,min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),color),chart};
   });
   if (course===RANGE) {
+    arena.push(box('deck',[(WALKWAY.left+WALKWAY.right)/2,.002,(WALKWAY.near+WALKWAY.far)/2],
+      [WALKWAY.right-WALKWAY.left,.004,WALKWAY.near-WALKWAY.far],[.31,.42,.46]));
     for (let z=-22; z<=6; z+=4) {
       arena.push(box('signal',[-8.45,2.3,z],[.04,.13,2.8],[.16,.8,.73]));
       arena.push(box('signal',[8.45,2.3,z],[.04,.13,2.8],[.16,.8,.73]));

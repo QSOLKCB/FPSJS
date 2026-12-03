@@ -85,6 +85,6 @@ export class ReplayLog {
     return events;
   }
   serialize(){
-    return JSON.stringify({format:this.#world.course.replayFormat,pin:PIN,events:this.toEvents(),result:this.#world.snapshot()});
+    return JSON.stringify({format:this.#world.replayFormat,pin:PIN,events:this.toEvents(),result:this.#world.snapshot()});
   }
 }

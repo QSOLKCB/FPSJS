@@ -23,6 +23,8 @@ Implementation status: FPS-PERF-001 is on main. The preceding candidates provide
 
 Run an early small radiance feasibility spike in parallel with MATERIAL/LIGHT design, without making the standard mesh runtime depend on it. Investigate asset sizes, sort costs, depth interop, GPU memory, offline operation and licensed sample availability.
 
+The moving Relay Drill builds on the articulated world and lighting candidates. [FX, audio and encounter controls](docs/RANGE_SYSTEMS.md)
+
 ## Verification budgets
 
 Targets, not measurements: core checks under 30 seconds; browser smoke 1–2 minutes; routine PR verification under five minutes. Measure before claiming these budgets are met. Extended endurance, native GPU profiling and owner playthrough are separate release/scheduled gates. Never disable a necessary correctness check simply to meet a time target.

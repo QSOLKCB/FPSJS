@@ -90,6 +90,9 @@ export class ActorDisplay {
             p.pop();
           }
         }
+        if(part==='body'&&world.encounter?.active===actor.id&&!shadow){
+          p.push(0,.20,.46);p.draw(mesh.pulse);p.pop();
+        }
         if (hit && !shadow) {
           p.push(0,part==='head' ? -.12 : .28,.487,0,0,0,.4+.6*impulse,1,1);
           p.draw(mesh.pulse);
