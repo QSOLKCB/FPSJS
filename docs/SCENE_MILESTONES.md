@@ -20,7 +20,7 @@ The twelve ridge patches have matching edge vertices in both meshes. Each patch 
 
 ## Replay and verification
 
-The original range keeps the four-field `fpsjs.proving-ground.v1` wire format. Relay Basin uses `fpsjs.relay-basin.v1` to bind its spawn, solids and actor layout. Either page can verify either local recording. The visual profile, weapon appearance, region overlay and terrain detail are presentation choices outside the tape.
+The original range keeps the four-field `fpsjs.proving-ground.v1` wire format. Relay Basin uses `fpsjs.relay-basin.v2` with a 7.5 m drawn and collidable perimeter above the viaduct and roof. Earlier `fpsjs.relay-basin.v1` recordings retain their original wall heights during verification. Each format serves to bind its spawn, solids and actor layout. Either page can verify either local recording. The visual profile, weapon appearance, region overlay and terrain detail are presentation choices outside the tape.
 
 `tests/scene.test.js` checks posed mesh vertices against the upstream head/body bounds, real hits, shared terrain seams, LOD hysteresis and a recorded walk across both elevations of the viaduct. The packaged browser smoke compares real WebGL pixels after changing each visual control at one frozen tick, checks buffer uploads over play and restart, exercises context restoration and verifies a Basin export from the original course. The allocation audit still checks the original range against the v0.1.0 baseline over 1,200 ticks.
 

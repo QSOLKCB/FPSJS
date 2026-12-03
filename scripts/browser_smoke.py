@@ -44,7 +44,7 @@ def exercise_basin(page, origin, out):
         page.get_by_role("button", name="Save replay").click()
     replay = out / "relay-basin-replay.json"
     download.value.save_as(str(replay))
-    assert json.loads(replay.read_text())["format"] == "fpsjs.relay-basin.v1"
+    assert json.loads(replay.read_text())["format"] == "fpsjs.relay-basin.v2"
     page.locator("#load").set_input_files(str(replay))
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('Verified:')")
     page.get_by_role("button", name="Restart").click()

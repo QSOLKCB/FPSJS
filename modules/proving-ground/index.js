@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createCharacter,characterConfig,stepCharacter} from '../../vendor/vanillajs/modules/character/index.js';
-import {RANGE,BASIN,courseById} from './courses.js';
+import {RANGE,BASIN,BASIN_V1,courseById} from './courses.js';
 import {Combat3D} from '../../vendor/vanillajs/modules/combat3d/index.js';
 import {WeaponFeel,WEAPON_FEEL_FORMAT} from '../../vendor/vanillajs/modules/weapon-feel/index.js';
 
@@ -114,8 +114,8 @@ function sameJSON(expected,actual){
 export function verifyReplay(source){
   if(typeof source!=='string'||source.length>MAX_REPLAY_BYTES||new TextEncoder().encode(source).length>MAX_REPLAY_BYTES)throw new RangeError('replay size');
   const tape=JSON.parse(source);
-  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||(tape.format!==REPLAY_FORMAT&&tape.format!==BASIN.replayFormat)||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
-  const world=new ProvingGround(tape.format===REPLAY_FORMAT ? RANGE.id : BASIN.id);let cancelled=false;
+  if(!tape||Object.getPrototypeOf(tape)!==Object.prototype||Object.keys(tape).length!==4||!['events','format','pin','result'].every(k=>Object.hasOwn(tape,k))||![REPLAY_FORMAT,BASIN.replayFormat,BASIN_V1.replayFormat].includes(tape.format)||tape.pin!==PIN||!Array.isArray(tape.events)||tape.events.length>MAX_EVENTS)throw new TypeError('replay header');
+  const world=new ProvingGround(tape.format===REPLAY_FORMAT ? RANGE.id : tape.format===BASIN_V1.replayFormat ? BASIN_V1.id : BASIN.id);let cancelled=false;
   for(const e of tape.events){if(e===null){if(cancelled)throw new TypeError('duplicate cancellation');world.cancel();cancelled=true;}else{if(!world.step(e))throw new RangeError('ticks after completion');cancelled=false;}}
   const actual=world.snapshot();if(!sameJSON(actual,tape.result))throw new Error('replay result mismatch');
   return actual;

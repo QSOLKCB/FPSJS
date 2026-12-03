@@ -217,3 +217,24 @@ test('all three Basin actors can be cleared with confirmed shots from the spawn'
   assert.equal(w.shots,6);
   assert.equal(w.hits,6);
 });
+
+test('Basin viaduct sprint jump stays inside the drawn east wall and the tape verifies',()=>{
+  function jump(world){
+    const tape=new ReplayLog(world);
+    for(const [n,fields] of [[3,{}],[388,{1:-1}],[116,{0:1}],[133,{1:1}],[14,{0:1,6:1}]]){
+      advance(tape,n,fields);
+    }
+    assert.ok(Math.abs(world.player.position[1]-4.25)<.001);
+    advance(tape,1,{0:1,4:1,6:1});advance(tape,31,{0:1,6:1});
+    return tape;
+  }
+  const world=new ProvingGround(BASIN.id),tape=jump(world);
+  const east=BASIN.solids.find(s=>s.id==='east').box;
+  assert.ok(world.player.position[0]+world.player.halfExtents[0]<=east.min[0]+1e-5);
+  advance(tape,300,{0:1,6:1});
+  assert.equal(world.tick,986);assert.equal(tape.faulted,false);
+  assert.deepEqual(verifyReplay(tape.serialize()),world.snapshot());
+  const legacy=new ProvingGround('relay-basin-v1'),oldTape=jump(legacy);
+  assert.ok(legacy.player.position[0]>east.max[0]);
+  assert.deepEqual(verifyReplay(oldTape.serialize()),legacy.snapshot());
+});

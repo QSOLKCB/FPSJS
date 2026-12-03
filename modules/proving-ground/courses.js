@@ -49,11 +49,19 @@ for (let i=0; i<11; i++) {
   const back=-18-(11-i)*.70;
   basinSolids.push(solid('stair-'+i,[8,1.5,back],[11,1.5+(i+1)*.25,back+.70]));
 }
-export const BASIN=course('relay-basin','Relay Basin','fpsjs.relay-basin.v1',[0,0,5],
+// Preserve the original collision rules for previously recorded Basin tapes.
+export const BASIN_V1=course('relay-basin-v1','Relay Basin','fpsjs.relay-basin.v1',[0,0,5],
   [[0,.5,-4],[-6,1.5,-12.5],[6,4.25,-16.5]],basinSolids);
+
+// Above the highest roof (5.5 m), including jump and step clearance.
+const perimeter=new Set(['north','south','east','west']);
+export const BASIN=course('relay-basin','Relay Basin','fpsjs.relay-basin.v2',BASIN_V1.spawn,
+  BASIN_V1.targets.map(p=>[...p]),basinSolids.map(s=>perimeter.has(s.id)
+    ? solid(s.id,s.box.min,[s.box.max[0],7.5,s.box.max[2]]) : s));
 
 export function courseById(id) {
   if (id===RANGE.id) return RANGE;
+  if (id===BASIN_V1.id) return BASIN_V1;
   if (id===BASIN.id) return BASIN;
   throw new RangeError('unknown course');
 }
