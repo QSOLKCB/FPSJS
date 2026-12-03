@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import {ProvingGround,NEUTRAL,SOLIDS,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
 import {ImpactEffects} from '../../modules/fx/impacts.js';
+import {RangeSound} from '../../modules/proving-ground/sound.js';
 import {GroundView,FrameSamples,frameDisplayKey} from '../../modules/proving-ground/render.js';
 import {GroundClock} from '../../modules/proving-ground/clock.js';
 import {ReplayLog} from '../../modules/proving-ground/replay-log.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
 const clock=new GroundClock(),samples=new FrameSamples();
 const effects=new ImpactEffects(),fxSwitch=$('fx');
+const sound=new RangeSound(state=>{
+  canvas.dataset.audio=state;
+  $('sound-status').textContent=state==='unavailable'?'Audio unavailable. The range is silent.':'';
+});
+const soundSwitch=$('sound');
+soundSwitch.onchange=()=>{if(!soundSwitch.checked)sound.pause();};
 let world=new ProvingGround(),tape=new ReplayLog(world),view,running=false,pending=false,mode='',raf=0,last=null,disposed=false,contextLost=false,generation=0,replayGeneration=0;
 const keys=new Set(),edges=new Set(),cmd=[...NEUTRAL];let yaw=0,pitch=0,mouseFire=false,mouseADS=false,drag=false,fireEdge=false,perfAt=0;
 const tracked=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC','KeyR','KeyF','KeyQ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
@@ -44,6 +51,7 @@ function updateHUD(){
 }
 function clearInput(){keys.clear();edges.clear();yaw=0;pitch=0;mouseFire=false;mouseADS=false;drag=false;fireEdge=false;}
 function pause(message='Paused. Choose a mode to resume.',release=true){
+  sound.pause();
   generation++;const was=running||pending;running=false;pending=false;cancelAnimationFrame(raf);last=null;clock.setPaused(true);clearInput();
   if(was&&!tape.faulted){try{tape.cancel();}catch(e){message='Runtime error: '+e.message;}}
   if(release&&document.pointerLockElement===canvas)document.exitPointerLock();
@@ -62,10 +70,11 @@ $('start').onclick=()=>{
   if(pending||running||!ready())return;
   if(!canvas.requestPointerLock){status.textContent='Pointer Lock unavailable; choose play without capture.';return;}
   pending=true;status.textContent='Requesting capture…';const token=++generation;
+  if(soundSwitch.checked)sound.start();
   setTimeout(()=>{if(token===generation&&pending)pause('Capture unavailable; request timed out. Choose play without capture.');},3000);
   try{const result=canvas.requestPointerLock();if(result?.catch)result.catch(()=>{if(token===generation&&pending)pause('Capture denied. Choose play without capture.');});}catch{pause('Capture unavailable. Choose play without capture.');}
 };
-$('fallback').onclick=()=>{if(pending||running||world.complete)return;begin('fallback');};
+$('fallback').onclick=()=>{if(pending||running||world.complete)return;if(begin('fallback')&&soundSwitch.checked)sound.start();};
 document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement===canvas){
     if(pending){if(!begin('locked')){pause('Renderer unavailable. Cannot start.');}}
@@ -94,7 +103,10 @@ function tick(){
   cmd[2]=limit(yaw);cmd[3]=limit(pitch);yaw-=cmd[2];pitch-=cmd[3];
   cmd[4]=take('Space');cmd[5]=down('KeyC');cmd[6]=down('ShiftLeft')||down('ShiftRight');cmd[7]=take('KeyF')||Number(fireEdge);cmd[8]=take('KeyR');cmd[9]=down('KeyQ')||Number(mouseADS);
   edges.clear();fireEdge=false;
-  if(tape.step(cmd)&&fxSwitch.checked)effects.step(world.events,SOLIDS);
+  if(tape.step(cmd)){
+    if(fxSwitch.checked)effects.step(world.events,SOLIDS);
+    sound.tick(world);
+  }
   if(world.complete)pause(world.remaining===0?'All training targets cleared. Save your replay or restart.':'Session tick limit reached.');
 }
 function frame(now){
@@ -115,5 +127,5 @@ $('save').onclick=()=>{let source;try{source=tape.serialize();}catch(e){status.t
 $('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;syncReady();});
 canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);draw();contextLost=false;status.textContent=tape.faulted?'Recording faulted; restart required.':'WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
-window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();syncReady();}});
+window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;sound.dispose();view?.dispose();syncReady();}});
 try{view=new GroundView(canvas);draw();updateHUD();}catch(e){view?.dispose();view=null;status.textContent='Renderer initialization failed: '+e.message;console.error(e);}finally{syncReady();}

@@ -11,7 +11,8 @@ FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
          "demos/proving-ground/index.html", "demos/proving-ground/app.js",
          "modules/proving-ground/index.js", "modules/proving-ground/render.js",
          "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js",
-         "modules/fx/impacts.js", "modules/fx/composite.js")
+         "modules/fx/impacts.js", "modules/fx/composite.js", "modules/proving-ground/sound.js",
+         "modules/acoustic/footsteps.js", "modules/acoustic/mixer.js")
 
 
 def package(destination, root=ROOT):

@@ -37,6 +37,13 @@ def run(site, out):
                         };
                     }
                     window.__fpsjsGLCounts = counts;
+                    window.__fpsjsCueStarts = 0;
+                    const start = AudioBufferSourceNode.prototype.start;
+                    AudioBufferSourceNode.prototype.start = function(...args) {
+                        const result = start.apply(this,args);
+                        window.__fpsjsCueStarts++;
+                        return result;
+                    };
                 })()""")
                 errors = []
                 external = []
@@ -59,6 +66,8 @@ def run(site, out):
                     page.locator("#fx").uncheck()
                     assert page.locator("#view").get_attribute("data-fx") == "classic"
                     page.locator("#fx").check()
+                    page.locator("#sound").check()
+                    assert page.evaluate("window.__fpsjsCueStarts") == 0
                     page.evaluate("""() => {
                         if (!window.__fpsjsGLCounts) throw new Error('GL instrumentation missing');
                         addEventListener('pagehide', e => {
@@ -69,6 +78,7 @@ def run(site, out):
                     }""")
                     page.get_by_role("button", name="Play without capture").click()
                     page.locator("#overlay").wait_for(state="hidden", timeout=10000)
+                    page.wait_for_function("document.querySelector('#view').dataset.audio === 'on'")
                 except Exception:
                     print("Startup diagnostics:", page.evaluate("""() => ({
                         status: document.querySelector('#status')?.textContent,
@@ -82,9 +92,12 @@ def run(site, out):
                 assert page.locator("#score").inner_text() == "Hits: 0 / Shots: 0"
                 page.keyboard.press("f")
                 page.wait_for_function("document.querySelector('#score').textContent === 'Hits: 1 / Shots: 1'")
+                cue_starts = page.evaluate("window.__fpsjsCueStarts")
+                assert cue_starts == 2, cue_starts  # The stationary shot and its target impact.
                 page.screenshot(path=str(out / "range.png"))
                 page.keyboard.press("Escape")
                 page.locator("#overlay").wait_for(state="visible")
+                assert page.locator("#view").get_attribute("data-audio") == "off"
                 with page.expect_download() as d:
                     page.get_by_role("button", name="Save replay").click()
                 replay = out / "replay.json"
@@ -205,6 +218,8 @@ def run(site, out):
                                   "persisted": "false"}, counts
                 assert not errors, errors
                 assert not external, external
+                fixture = Path(__file__).resolve().parents[1] / "tests/browser/presentation.js"
+                presentation = page.evaluate(fixture.read_text(encoding="utf-8"))
 
                 # A genuine disabled-WebGL browser must not acquire pointer lock.
                 with_disabled_gl = p.chromium.launch(args=["--disable-webgl"])
@@ -230,6 +245,7 @@ def run(site, out):
                     "pointerLockConfirmed": capture, "fallbackHit": True, "replayVerified": True,
                     "restart": True, "faultRestartClearsStatus": True, "heldInputCancelled": True, "latestReplayWins": True,
                     "unavailableWebGLCaptureBlocked": True, "cleanup": counts,
+                    "presentation": presentation, "shotAndImpactCues": cue_starts,
                     "externalRequests": external, "pageErrors": errors
                 }, indent=2) + "\n")
                 browser.close()

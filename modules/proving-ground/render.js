@@ -4,6 +4,7 @@ import {BoxVertexStream} from '../../vendor/vanillajs/modules/render-packing/ind
 import {SOLIDS,TARGETS} from './index.js';
 import {ImpactMeshes} from '../fx/impacts.js';
 import {BloomComposite} from '../fx/composite.js';
+import {WALKWAY} from '../acoustic/footsteps.js';
 
 // Renderer receives simulation-owned data read-only. Geometry is uploaded once.
 export class GroundView{
@@ -11,10 +12,12 @@ export class GroundView{
     this.renderer=new Renderer(canvas);this.canvas=canvas;
     const stream=new BoxVertexStream(256);
     for(const {id,box:{min,max}} of SOLIDS){
-      const c=id==='floor'?[.25,.31,.32]:id.startsWith('cover')?[.48,.31,.18]:[.24,.36,.39];
+      const c=id==='floor'?[.25,.31,.32]:id.startsWith('cover')||id==='step'?[.48,.31,.18]:[.24,.36,.39];
       stream.append(min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),c);
     }
     // Original non-solid decorative bands and floor markings.
+    stream.appendXYZRGB((WALKWAY.left+WALKWAY.right)/2,.002,(WALKWAY.near+WALKWAY.far)/2,
+      WALKWAY.right-WALKWAY.left,.004,WALKWAY.near-WALKWAY.far,.31,.42,.46);
     for(let z=-22;z<=6;z+=4){
       stream.appendXYZRGB(-8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
       stream.appendXYZRGB(8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
