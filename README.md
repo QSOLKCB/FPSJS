@@ -12,7 +12,7 @@ FPSJS is a 3D PureJS companion engine for first-person games, from textured retr
 
 ## Status
 
-The reference game is available locally and on Pages. [Proving Ground](demos/proving-ground/) is an original playable target range with fixed 60 Hz combat, local replay verification and retained WebGL geometry. See [implementation and limitations](docs/BOOTSTRAP_IMPLEMENTATION.md). The current v0.2.0 candidate adds selectable flat and textured rendering.
+The v0.6.0 candidate has two playable courses. Train in the original Proving Ground or cross the quarry terraces and elevated viaduct in Relay Basin. Both use the same 60 Hz Forge handling, articulated first-person models and animated relay automatons. The pause menu switches weapon models, shows head/body hit regions and selects terrain detail. [Proving Ground](demos/proving-ground/) · [Relay Basin](demos/proving-ground/?course=relay-basin) · [Scene and replay contracts](docs/SCENE_MILESTONES.md)
 
 FPSJS is independently developed and released. [VANILLAJS](https://github.com/QSOLKCB/VANILLAJS) remains unchanged. The first pinned dependency is its v3.5.0 release, commit `9d95d74b355ec17add32db0b55f0f71130f9c004`. No floating main, CDN imports or compulsory framework.
 

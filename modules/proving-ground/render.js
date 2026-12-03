@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
+import {perspective,viewMatrix,multiplyMatrices} from '../../vendor/vanillajs/modules/math/index.js';
 import {MaterialPass} from '../materials/pass.js';
-import {rangeGeometry} from './scene.js';
+import {RANGE,courseById} from './courses.js';
+import {RangeEnvironment} from './environment.js';
+import {arenaBoxes,packBoxes} from './scene.js';
+import {ActorDisplay} from './actors.js';
+import {MeshAtlas,MeshPainter} from './mesh.js';
+import {buildViewmodels,drawViewmodel} from './viewmodel.js';
 
-export const RENDER_PROFILES = Object.freeze(['flat', 'material']);
+export const RENDER_PROFILES=Object.freeze(['flat','material']);
+const DEFAULT_VISUAL=Object.freeze({model:'press',detail:'auto',regions:false});
 
 export class GroundView {
-  constructor(canvas, profile = 'flat') {
-    this.canvas = canvas;
-    this.geometry = rangeGeometry();
-    this.renderer = new Renderer(canvas);
-    this.options = {fog: .009, resolution: 1, fov: 1.15};
-    this.disposed = false;
+  constructor(canvas,profile='flat',courseId=RANGE.id) {
+    this.course=courseById(courseId);
+    this.canvas=canvas;
+    const atlas=new MeshAtlas();
+    this.environment=new RangeEnvironment(atlas,this.course);
+    this.actors=new ActorDisplay(atlas);
+    this.viewmodels=buildViewmodels(atlas);
+    this.geometry=[packBoxes(arenaBoxes(this.course)),{vertices:new Float32Array(atlas.vertices),parts:atlas.parts}];
+    this.renderer=new Renderer(canvas);
+    this.options={fog:.009,fov:1.15,resolution:1};
+    this.disposed=false;
+    this.rigAspect=0;
     try {
-      this.meshes = this.geometry.map(group => this.renderer.mesh(group.vertices));
+      this.staticMesh=this.renderer.mesh(this.geometry[0].vertices);
+      this.painter=new MeshPainter(this.renderer,this.renderer.mesh(this.geometry[1].vertices).buffer);
       this.setProfile(profile);
     } catch (error) {
       this.dispose();
@@ -24,31 +38,53 @@ export class GroundView {
   setProfile(profile) {
     if (this.disposed) throw Error('disposed view');
     if (!RENDER_PROFILES.includes(profile)) throw RangeError('unknown render profile');
-    if (profile !== 'flat' && !this.materials) this.materials = new MaterialPass(this.renderer, this.geometry);
-    this.profile = profile;
+    if (profile!=='flat' && !this.materials) this.materials=new MaterialPass(this.renderer,this.geometry);
+    this.profile=profile;
   }
 
-  draw(world) {
+  draw(world,settings=DEFAULT_VISUAL) {
     if (this.disposed) return;
-    const pass = this.profile === 'flat' ? null : this.materials;
+    if (world.course!==this.course) throw Error('renderer course mismatch');
+    const {gl}=this.renderer, pass=this.profile==='flat' ? null : this.materials;
+    this.options.fov=world.view.fov;
     if (pass) {
       pass.begin(world);
+      pass.draw(this.staticMesh,0);
+      pass.bindGroup(1);
     } else {
-      this.options.fov = world.view.fov;
-      this.renderer.begin(world.origin, world.aim.orientation, this.options);
+      this.renderer.begin(world.origin,world.aim.orientation,this.options);
+      this.renderer.draw(this.staticMesh);
     }
-    // Mesh 0 is the arena. The following mesh IDs follow the stable actor order.
-    for (let i = 0; i < this.meshes.length; i++) {
-      if (i && world.state.actors[i].health <= 0) continue;
-      if (pass) pass.draw(this.meshes[i], i);
-      else this.renderer.draw(this.meshes[i]);
+    const aspect=this.canvas.width/this.canvas.height;
+    const clip=multiplyMatrices(perspective(world.view.fov,aspect),viewMatrix(world.origin,world.aim.orientation));
+    this.painter.camera(clip);
+    this.painter.bind(pass ? pass.vp : this.renderer.vp);
+    this.actors.draw(this.painter,world,settings.regions);
+    if (pass) {
+      pass.end();
+      gl.useProgram(this.renderer.program);
+      gl.uniform1f(this.renderer.fog,this.options.fog);
+      this.painter.bind();
     }
-    if (pass) pass.end();
+    if (this.lastWorld!==world) {
+      for (const patch of this.environment.patches) patch.detailed=false;
+      this.lastWorld=world;
+    }
+    this.environment.draw(this.painter,world.origin,settings.detail);
+
+    // Camera-space pass has its own depth and projection, even against a wall.
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (aspect!==this.rigAspect) {
+      this.rigAspect=aspect;
+      this.rigClip=perspective(1.05,aspect,.04,4);
+    }
+    this.painter.camera(this.rigClip);
+    drawViewmodel(this.painter,this.viewmodels,world,settings.model,aspect);
   }
 
   dispose() {
     if (this.disposed) return;
-    this.disposed = true;
+    this.disposed=true;
     this.materials?.dispose();
     this.renderer.dispose();
   }

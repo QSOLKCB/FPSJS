@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {ProvingGround,MAX_TICKS,REPLAY_FORMAT,PIN,NEUTRAL,captureCommand} from './index.js';
+import {ProvingGround,MAX_TICKS,PIN,NEUTRAL,captureCommand} from './index.js';
 
 export const REPLAY_CHUNK_TICKS=256;
 // Each tick: two binary64 look deltas, eight signed byte controls.
@@ -85,6 +85,6 @@ export class ReplayLog {
     return events;
   }
   serialize(){
-    return JSON.stringify({format:REPLAY_FORMAT,pin:PIN,events:this.toEvents(),result:this.#world.snapshot()});
+    return JSON.stringify({format:this.#world.course.replayFormat,pin:PIN,events:this.toEvents(),result:this.#world.snapshot()});
   }
 }

@@ -54,7 +54,36 @@ function link(renderer, vertexSource, fragmentSource) {
   }
 }
 
-export function surfaceVertices({boxes, vertices}) {
+// Dominant-face UVs for original articulated parts. Coordinates stay local
+// to the moving piece, so the surface pattern follows each joint.
+function articulatedUVs(vertices,parts) {
+  const data=new Float32Array(vertices.length/2);
+  for (const {first,count,lines,surface} of parts) {
+    if (!surface) continue;
+    const {tile,repeats}=SURFACES[surface];
+    const stride=lines ? 2 : 3;
+    for (let i=first; i<first+count; i+=stride) {
+      const k=i*6;
+      let u=0, v=1;
+      if (!lines) {
+        const ax=vertices[k+6]-vertices[k], ay=vertices[k+7]-vertices[k+1], az=vertices[k+8]-vertices[k+2];
+        const bx=vertices[k+12]-vertices[k], by=vertices[k+13]-vertices[k+1], bz=vertices[k+14]-vertices[k+2];
+        const nx=Math.abs(ay*bz-az*by), ny=Math.abs(az*bx-ax*bz), nz=Math.abs(ax*by-ay*bx);
+        if (nx>=ny && nx>=nz) u=2;
+        else if (ny>=nz) v=2;
+      }
+      for (let j=i; j<i+stride; j++) {
+        data[j*3]=vertices[j*6+u]*repeats;
+        data[j*3+1]=vertices[j*6+v]*repeats;
+        data[j*3+2]=tile;
+      }
+    }
+  }
+  return data;
+}
+
+export function surfaceVertices({boxes,vertices,parts}) {
+  if (parts) return articulatedUVs(vertices,parts);
   const data = new Float32Array(boxes.length * 36 * 3);
   for (let b = 0; b < boxes.length; b++) {
     const {surface, center, size} = boxes[b];
@@ -86,7 +115,7 @@ export class MaterialPass {
       this.texture = gl.createTexture();
       if (!this.buffer || !this.texture) throw Error('WebGL surface allocation failed');
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      const bytes = geometry.reduce((n, group) => n + group.boxes.length * 36 * 12, 0);
+      const bytes = geometry.reduce((n, group) => n + group.vertices.length * 2, 0);
       gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
       let offset = 0;
       for (const group of geometry) {
@@ -128,10 +157,14 @@ export class MaterialPass {
     gl.enableVertexAttribArray(this.surface);
   }
 
-  draw(mesh, index) {
+  bindGroup(index) {
     const {gl} = this.renderer;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.vertexAttribPointer(this.surface, 3, gl.FLOAT, false, 12, this.offsets[index]);
+  }
+
+  draw(mesh,index) {
+    this.bindGroup(index);
     this.renderer.draw(mesh);
   }
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.2.0-candidate",
+  "release": "0.6.0-candidate",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -24,6 +24,26 @@
     },
     "materials": {
       "entry": "modules/materials/index.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "viewmodel": {
+      "entry": "modules/proving-ground/viewmodel.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "actors": {
+      "entry": "modules/proving-ground/actors.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "courses": {
+      "entry": "modules/proving-ground/courses.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "environment": {
+      "entry": "modules/proving-ground/environment.js",
       "environment": "pure-js",
       "status": "experimental"
     }
