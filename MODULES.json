@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.1.2-candidate",
+  "release": "0.2.0-candidate",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -19,6 +19,11 @@
     },
     "proving-ground-replay-log": {
       "entry": "modules/proving-ground/replay-log.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "materials": {
+      "entry": "modules/materials/index.js",
       "environment": "pure-js",
       "status": "experimental"
     }

@@ -1,43 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
-import {BoxVertexStream} from '../../vendor/vanillajs/modules/render-packing/index.js';
-import {SOLIDS,TARGETS} from './index.js';
+import {MaterialPass} from '../materials/pass.js';
+import {rangeGeometry} from './scene.js';
 
-// Renderer receives simulation-owned data read-only. Geometry is uploaded once.
-export class GroundView{
-  constructor(canvas){
-    this.renderer=new Renderer(canvas);this.canvas=canvas;
-    const stream=new BoxVertexStream(256);
-    for(const {id,box:{min,max}} of SOLIDS){
-      const c=id==='floor'?[.25,.31,.32]:id.startsWith('cover')?[.48,.31,.18]:[.24,.36,.39];
-      stream.append(min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),c);
+export const RENDER_PROFILES = Object.freeze(['flat', 'material']);
+
+export class GroundView {
+  constructor(canvas, profile = 'flat') {
+    this.canvas = canvas;
+    this.geometry = rangeGeometry();
+    this.renderer = new Renderer(canvas);
+    this.options = {fog: .009, resolution: 1, fov: 1.15};
+    this.disposed = false;
+    try {
+      this.meshes = this.geometry.map(group => this.renderer.mesh(group.vertices));
+      this.setProfile(profile);
+    } catch (error) {
+      this.dispose();
+      throw error;
     }
-    // Original non-solid decorative bands and floor markings.
-    for(let z=-22;z<=6;z+=4){
-      stream.appendXYZRGB(-8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
-      stream.appendXYZRGB(8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
-      stream.appendXYZRGB(0,.012,z,1.4,.015,.045,.7,.51,.24);
+  }
+
+  setProfile(profile) {
+    if (this.disposed) throw Error('disposed view');
+    if (!RENDER_PROFILES.includes(profile)) throw RangeError('unknown render profile');
+    if (profile !== 'flat' && !this.materials) this.materials = new MaterialPass(this.renderer, this.geometry);
+    this.profile = profile;
+  }
+
+  draw(world) {
+    if (this.disposed) return;
+    const pass = this.profile === 'flat' ? null : this.materials;
+    if (pass) {
+      pass.begin(world);
+    } else {
+      this.options.fov = world.view.fov;
+      this.renderer.begin(world.origin, world.aim.orientation, this.options);
     }
-    for(let x=-7;x<=7;x+=2)stream.appendXYZRGB(x,3.9,-24.46,.65,.12,.03,.85,.59,.24);
-    this.staticMesh=this.renderer.mesh(stream.view());
-    this.targets=TARGETS.map(([x,y,z])=>{
-      stream.reset();
-      stream.appendXYZRGB(x,y+.7,z,.7,1.4,.7,.55,.23,.09);
-      stream.appendXYZRGB(x,y+1.6,z,.48,.4,.48,.9,.57,.18);
-      stream.appendXYZRGB(x,y+1.1,z+.356,.39,.10,.012,.12,.85,.78);
-      return this.renderer.mesh(stream.view());
-    });
-    this.options={fog:.009,fov:1.15,resolution:1};this.disposed=false;
+    // Mesh 0 is the arena. The following mesh IDs follow the stable actor order.
+    for (let i = 0; i < this.meshes.length; i++) {
+      if (i && world.state.actors[i].health <= 0) continue;
+      if (pass) pass.draw(this.meshes[i], i);
+      else this.renderer.draw(this.meshes[i]);
+    }
+    if (pass) pass.end();
   }
-  draw(world){
-    if(this.disposed)return;
-    this.options.fov=world.view.fov;
-    this.renderer.begin(world.origin,world.aim.orientation,this.options);
-    this.renderer.draw(this.staticMesh);
-    // Combat3D sorts actor IDs; target order is stable by id.
-    for(let i=0;i<this.targets.length;i++)if(world.state.actors[i+1].health>0)this.renderer.draw(this.targets[i]);
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.materials?.dispose();
+    this.renderer.dispose();
   }
-  dispose(){if(!this.disposed){this.disposed=true;this.renderer.dispose();}}
 }
 export class FrameSamples{
   constructor(capacity=240){if(!Number.isSafeInteger(capacity)||capacity<1||capacity>4096)throw new RangeError('capacity');this.data=new Float64Array(capacity);this.scratch=new Float64Array(capacity);this.count=0;this.next=0;}

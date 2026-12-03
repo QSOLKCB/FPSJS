@@ -21,12 +21,12 @@ export function validateTrial({mode,frames,warmup}){
 
 export async function runTrial(config){
   validateTrial(config);
-  const {mode,frames,warmup,trace=false}=config;
+  const {mode,frames,warmup,trace=false,profile='flat',probe=false,saveImage=false}=config;
   if(document.hidden)throw Error('hidden benchmark page');
   const canvas=document.createElement('canvas');
   canvas.style.cssText='display:block;width:960px;height:540px';
   document.body.replaceChildren(canvas);
-  const view=new GroundView(canvas),world=new ProvingGround(),tape=new ReplayLog(world),cmd=[...NEUTRAL];
+  const view=new GroundView(canvas,profile),world=new ProvingGround(),tape=new ReplayLog(world),cmd=[...NEUTRAL];
   let contextLost=false;
   const lost=e=>{e.preventDefault();contextLost=true;};
   canvas.addEventListener('webglcontextlost',lost);
@@ -79,7 +79,20 @@ export async function runTrial(config){
     const verified=verifyReplay(replay);
     if(verified.tick!==frames+warmup||JSON.stringify(verified)!==measured)
       throw Error('replay does not match measured world');
-    return {mode,frames,warmup,draws,ticks:world.tick,gpu,canvas:{width:canvas.width,height:canvas.height,
+    const appearance = {};
+    if (probe) {
+      // Redraw the final pose synchronously, outside the timed callbacks, before
+      // the browser can discard the default framebuffer. Include the whole scene.
+      view.draw(world);
+      const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      requireNoGLError('after visual probe');
+      if (gl.isContextLost()) throw Error('context lost during visual probe');
+      if (saveImage) appearance.png = canvas.toDataURL('image/png').split(',')[1];
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', pixels));
+      appearance.pixelSHA256 = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+    }
+    return {mode,profile:view.profile,...appearance,frames,warmup,draws,ticks:world.tick,gpu,canvas:{width:canvas.width,height:canvas.height,
       cssWidth:canvas.clientWidth,cssHeight:canvas.clientHeight,dpr:devicePixelRatio},
       intervals:Array.from(intervals),callbackWork:Array.from(work),replay};
   }finally{

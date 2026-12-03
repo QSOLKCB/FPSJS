@@ -25,7 +25,7 @@ def run(site, out):
                 # Counters survive the actual same-origin navigation.
                 page.add_init_script("""(() => {
                     const counts = Object.create(null);
-                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram']) {
+                    for (const name of ['createBuffer','deleteBuffer','createProgram','deleteProgram','createTexture','deleteTexture']) {
                         counts[name] = 0;
                         const original = WebGLRenderingContext.prototype[name];
                         WebGLRenderingContext.prototype[name] = function(...args) {
@@ -61,6 +61,9 @@ def run(site, out):
                             }));
                         });
                     }""")
+                    assert page.locator("#profile").input_value() == "material"
+                    page.locator("#profile").select_option("flat")
+                    assert page.locator("#profile-name").inner_text() == "Flat colour"
                     page.get_by_role("button", name="Play without capture").click()
                     page.locator("#overlay").wait_for(state="hidden", timeout=10000)
                 except Exception:
@@ -72,6 +75,8 @@ def run(site, out):
                     })"""), "page errors:", errors, flush=True)
                     page.screenshot(path=str(out / "startup-failure.png"))
                     raise
+                page.keyboard.press("v")
+                assert page.locator("#profile-name").inner_text() == "Procedural materials"
                 page.wait_for_timeout(150)
                 assert page.locator("#score").inner_text() == "Hits: 0 / Shots: 0"
                 page.keyboard.press("f")
@@ -191,8 +196,9 @@ def run(site, out):
                 page.wait_for_function("document.pointerLockElement === null")
                 page.goto(origin + "/")
                 counts = page.evaluate("JSON.parse(sessionStorage.getItem('fpsjs-cleanup'))")
-                assert counts == {"createBuffer": 4, "deleteBuffer": 4,
-                                  "createProgram": 1, "deleteProgram": 1,
+                assert counts == {"createBuffer": 5, "deleteBuffer": 5,
+                                  "createProgram": 2, "deleteProgram": 2,
+                                  "createTexture": 1, "deleteTexture": 1,
                                   "persisted": "false"}, counts
                 assert not errors, errors
                 assert not external, external
