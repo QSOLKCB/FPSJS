@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import {Footsteps} from '../acoustic/footsteps.js';
+import {Footsteps,WALKWAY} from '../acoustic/footsteps.js';
 import {SpatialMixer} from '../acoustic/mixer.js';
-import {SOLIDS} from './index.js';
 
 export class RangeSound {
   constructor(report){
@@ -27,7 +26,7 @@ export class RangeSound {
     if(!this.active||this.context.state!=='running')return;
     try{
       this.mixer.listen(world.origin,world.aim);
-      const foot=this.steps.sample(world.player,SOLIDS);
+      const foot=this.steps.sample(world.player,world.course.solids,world.course.id==='range'?WALKWAY:null);
       if(foot)this.mixer.play(foot,world.player.position);
       for(const event of world.events){
         if(event.type==='shot')this.mixer.play('shot',event.origin);

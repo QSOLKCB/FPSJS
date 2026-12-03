@@ -21,12 +21,12 @@ export function validateTrial({mode,frames,warmup}){
 
 export async function runTrial(config){
   validateTrial(config);
-  const {mode,frames,warmup,trace=false}=config;
+  const {mode,frames,warmup,trace=false,profile='flat',probe=false,saveImage=false}=config;
   if(document.hidden)throw Error('hidden benchmark page');
   const canvas=document.createElement('canvas');
   canvas.style.cssText='display:block;width:960px;height:540px';
   document.body.replaceChildren(canvas);
-  const view=new GroundView(canvas),world=new ProvingGround(),tape=new ReplayLog(world),cmd=[...NEUTRAL];
+  const view=new GroundView(canvas,profile),world=new ProvingGround(),tape=new ReplayLog(world),cmd=[...NEUTRAL];
   let contextLost=false;
   const lost=e=>{e.preventDefault();contextLost=true;};
   canvas.addEventListener('webglcontextlost',lost);
@@ -79,7 +79,58 @@ export async function runTrial(config){
     const verified=verifyReplay(replay);
     if(verified.tick!==frames+warmup||JSON.stringify(verified)!==measured)
       throw Error('replay does not match measured world');
-    return {mode,frames,warmup,draws,ticks:world.tick,gpu,canvas:{width:canvas.width,height:canvas.height,
+    const appearance = {};
+    if (probe) {
+      // Redraw the final pose synchronously, outside the timed callbacks, before
+      // the browser can discard the default framebuffer. Include the whole scene.
+      // Separate fixed-pose wall-clock experiment. Drain the queue before
+      // sampling and force a single-pixel readback on each measured draw.
+      const pixel = new Uint8Array(4), x = gl.drawingBufferWidth >> 1, y = gl.drawingBufferHeight >> 1;
+      const drawAndRead = () => {
+        view.draw(world);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        gl.finish();
+      };
+      const completed = [];
+      drawAndRead();
+      for (let i = 0; i < 8; i++) {
+        const start = performance.now();
+        drawAndRead();
+        completed.push(performance.now() - start);
+      }
+      requireNoGLError('after completed draws');
+      appearance.drawAndReadbackMs = completed;
+      const submissions = {camera: 0, shadow: 0};
+      const drawArrays = gl.drawArrays;
+      gl.drawArrays = function(...args) {
+        submissions[gl.getParameter(gl.FRAMEBUFFER_BINDING) ? 'shadow' : 'camera']++;
+        return drawArrays.apply(this, args);
+      };
+      try {
+        view.draw(world);
+      } finally {
+        gl.drawArrays = drawArrays;
+      }
+      // Independent draw contract for the ordinary range with debug bounds off.
+      // One structural group, a backdrop and twelve ridges. Five parts per live
+      // automaton. The rig has three weapon parts and four parts per glove.
+      const actorParts=5*world.remaining;
+      const pulses=world.state.actors.filter(actor=>actor.id!=='player' && actor.health>0 &&
+        world.tick-world.impacts.get(actor.id).tick<12).length;
+      const camera=14+actorParts+pulses+11+Number(world.view.flash>0);
+      const shadow=profile==='shadow' ? 1+actorParts : 0;
+      if (submissions.camera!==camera || submissions.shadow!==shadow)
+        throw Error('unexpected visual probe draw submissions');
+      appearance.submissions = submissions;
+      const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      requireNoGLError('after visual probe');
+      if (gl.isContextLost()) throw Error('context lost during visual probe');
+      if (saveImage) appearance.png = canvas.toDataURL('image/png').split(',')[1];
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', pixels));
+      appearance.pixelSHA256 = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+    }
+    return {mode,profile:view.profile,...appearance,frames,warmup,draws,ticks:world.tick,gpu,canvas:{width:canvas.width,height:canvas.height,
       cssWidth:canvas.clientWidth,cssHeight:canvas.clientHeight,dpr:devicePixelRatio},
       intervals:Array.from(intervals),callbackWork:Array.from(work),replay};
   }finally{

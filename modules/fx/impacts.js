@@ -88,7 +88,16 @@ export class ImpactMeshes {
     }
     if(n){
       this.renderer.update(this.decalMesh,this.faces.subarray(0,n));
-      this.renderer.draw(this.decalMesh);
+      // Bias only rasterized decal depth by two hardware units. Preserve the
+      // caller's polygon offset settings for subsequent scene and rig draws.
+      const gl=this.renderer.gl,enabled=gl.isEnabled(gl.POLYGON_OFFSET_FILL);
+      const factor=gl.getParameter(gl.POLYGON_OFFSET_FACTOR),units=gl.getParameter(gl.POLYGON_OFFSET_UNITS);
+      gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(0,-2);
+      try{this.renderer.draw(this.decalMesh);}
+      finally{
+        gl.polygonOffset(factor,units);
+        if(!enabled)gl.disable(gl.POLYGON_OFFSET_FILL);
+      }
     }
     n=0;
     for(const s of effects.sparks)if(s.life>0){

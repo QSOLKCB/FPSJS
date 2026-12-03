@@ -4,7 +4,7 @@ From the checkout, run `uv run --no-project python -m http.server 8000 --bind 12
 
 ## FX-001 · v0.7.0
 
-Confirmed impacts emit six sparks. A hit on a static solid also leaves a dark mark clipped to the struck face. Marks on walls, floors and ledges share scene depth with the original meshes. Hits on moving targets emit sparks. Thirty-two decal slots and 96 spark slots reuse storage in insertion order. A decal lasts up to 600 accepted ticks and the longest spark lasts 26 ticks. The display frame reads the pools after fixed-clock catch-up.
+Confirmed impacts emit six sparks. Decal triangles receive a two-unit depth bias in the bloom and direct passes. A hit on a static solid also leaves a dark mark clipped to the struck face. Marks on walls, floors and ledges share scene depth with the original meshes. Hits on moving targets emit sparks. Thirty-two decal slots and 96 spark slots reuse storage in insertion order. A decal lasts up to 600 accepted ticks and the longest spark lasts 26 ticks. The display frame reads the pools after fixed-clock catch-up.
 
 The FX profile adds denser distance fog and renders into a WebGL 1 RGBA8 texture with a 16-bit depth attachment. Its longest edge is capped at 1,280 pixels and the device limits. A fullscreen pass adds a nine-sample bright halo to the scene. An unavailable composite target falls back to direct rendering with depth-tested impacts and fog. Switching off **Impact FX, fog & bloom** selects the classic range profile. Context restoration recreates the GPU resources, and play resumes on user input.
 
@@ -32,4 +32,4 @@ uv run --no-project --with playwright==1.56.0 python -m playwright install chrom
 uv run --no-project --with playwright==1.56.0 python scripts/browser_smoke.py --site /tmp/fpsjs-range-site --out /tmp/fpsjs-range-evidence
 ```
 
-Use fresh output directories. The browser report records sampled bloom pixels, offline stereo energy and reverb decay, a moving-drill replay, context restoration, optional-feature fallbacks and resource cleanup. The existing Performance Observatory continues to measure its classic workload. Native GPU performance and speaker or headphone listening require a separate hardware run.
+Use fresh output directories. The browser report records sampled bloom pixels, offline stereo energy and reverb decay, a moving-drill replay, context restoration, optional-feature fallbacks and resource cleanup. The Performance Observatory measures the five rendering profiles independently of the optional FX pass. Native GPU performance and speaker or headphone listening require a separate hardware run.

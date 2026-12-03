@@ -1,82 +1,137 @@
 // SPDX-License-Identifier: Apache-2.0
-import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
-import {BoxVertexStream} from '../../vendor/vanillajs/modules/render-packing/index.js';
-import {SOLIDS,TARGETS} from './index.js';
-import {ImpactMeshes} from '../fx/impacts.js';
 import {BloomComposite} from '../fx/composite.js';
-import {WALKWAY} from '../acoustic/footsteps.js';
+import {ImpactMeshes} from '../fx/impacts.js';
 import {RELAY_PAD} from '../intelligence/relay.js';
+import {box} from './mesh.js';
+import {Renderer} from '../../vendor/vanillajs/modules/render-webgl/index.js';
+import {perspective,viewMatrix,multiplyMatrices} from '../../vendor/vanillajs/modules/math/index.js';
+import {MaterialPass} from '../materials/pass.js';
+import {BASIN_CHART_SIZE,CHART_SIZE} from '../lighting/index.js';
+import {BASIN,RANGE,courseById} from './courses.js';
+import {RangeEnvironment} from './environment.js';
+import {arenaBoxes,packBoxes} from './scene.js';
+import {ActorDisplay} from './actors.js';
+import {IDENTITY,MeshAtlas,MeshPainter} from './mesh.js';
+import {buildViewmodels,drawViewmodel} from './viewmodel.js';
 
-const idleLamp=[.12,1.22,1.05],relayLamp=[2,1.65,.38];
-function targetGeometry(stream,x,y,z,signalling){
-  stream.reset();
-  stream.appendXYZRGB(x,y+.7,z,.7,1.4,.7,.55,.23,.09);
-  stream.appendXYZRGB(x,y+1.6,z,.48,.4,.48,.9,.57,.18);
-  const lamp=signalling?relayLamp:idleLamp;
-  stream.appendXYZRGB(x,y+1.1,z+.356,.39,.10,.012,lamp[0],lamp[1],lamp[2]);
-  return stream.view();
-}
+export const RENDER_PROFILES=Object.freeze(['flat','material','baked','lit','shadow']);
+const DEFAULT_VISUAL=Object.freeze({model:'press',detail:'auto',regions:false});
 
-// Static geometry is retained. Moving targets stream into their original buffers.
-export class GroundView{
-  constructor(canvas){
-    this.renderer=new Renderer(canvas);this.canvas=canvas;
-    const stream=new BoxVertexStream(256);
-    for(const {id,box:{min,max}} of SOLIDS){
-      const c=id==='floor'?[.25,.31,.32]:id.startsWith('cover')||id==='step'?[.48,.31,.18]:[.24,.36,.39];
-      stream.append(min.map((v,i)=>(v+max[i])/2),max.map((v,i)=>v-min[i]),c);
+export class GroundView {
+  constructor(canvas,profile='flat',courseId=RANGE.id) {
+    this.course=courseById(courseId);
+    this.canvas=canvas;
+    const atlas=new MeshAtlas();
+    this.environment=new RangeEnvironment(atlas,this.course);
+    this.actors=new ActorDisplay(atlas);
+    this.pad=atlas.part(out=>{
+      const [x,z]=RELAY_PAD,color=[.93,.77,.23];
+      box(out,x,.025,z,1.2,.014,.12,color);box(out,x,.026,z,.12,.014,1.2,color);
+    },false,'paint');
+    this.viewmodels=buildViewmodels(atlas);
+    const structure=packBoxes(arenaBoxes(this.course));
+    structure.chartSize=this.course===BASIN ? BASIN_CHART_SIZE : CHART_SIZE;
+    this.geometry=[structure,{vertices:new Float32Array(atlas.vertices),parts:atlas.parts}];
+    this.renderer=new Renderer(canvas);
+    this.options={fog:.009,fov:1.15,resolution:1};
+    this.disposed=false;
+    this.rigAspect=0;
+    try {
+      this.staticMesh=this.renderer.mesh(this.geometry[0].vertices);
+      this.painter=new MeshPainter(this.renderer,this.renderer.mesh(this.geometry[1].vertices).buffer);
+      if (!this.staticMesh.buffer || !this.painter.buffer || this.renderer.gl.getError()!==this.renderer.gl.NO_ERROR)
+        throw Error('WebGL scene buffer upload failed');
+      this.staticCasters=[this.staticMesh];
+      this.setProfile(profile);
+    } catch (error) {
+      this.dispose();
+      throw error;
     }
-    // Original non-solid decorative bands and floor markings.
-    stream.appendXYZRGB((WALKWAY.left+WALKWAY.right)/2,.002,(WALKWAY.near+WALKWAY.far)/2,
-      WALKWAY.right-WALKWAY.left,.004,WALKWAY.near-WALKWAY.far,.31,.42,.46);
-    for(let z=-22;z<=6;z+=4){
-      stream.appendXYZRGB(-8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
-      stream.appendXYZRGB(8.45,2.3,z,.04,.13,2.8,.16,.8,.73);
-      stream.appendXYZRGB(0,.012,z,1.4,.015,.045,.7,.51,.24);
-    }
-    for(let x=-7;x<=7;x+=2)stream.appendXYZRGB(x,3.9,-24.46,.65,.12,.03,.85,.59,.24);
-    this.staticMesh=this.renderer.mesh(stream.view());
-    this.targetStream=new BoxVertexStream(3);
-    this.targets=TARGETS.map(([x,y,z],i)=>({id:'target-'+i,x,y,z,signalling:false,
-      mesh:this.renderer.mesh(targetGeometry(this.targetStream,x,y,z,false))}));
-    this.options={fog:.009,fov:1.15,resolution:1};this.disposed=false;
   }
-  draw(world,effects=null){
-    if(this.disposed)return;
+
+  setProfile(profile) {
+    if (this.disposed) throw Error('disposed view');
+    if (!RENDER_PROFILES.includes(profile)) throw RangeError('unknown render profile');
+    if (profile!=='flat') {
+      if (!this.materials) this.materials=new MaterialPass(this.renderer,this.geometry,this.course.id);
+      this.materials.prepare(profile);
+    }
+    this.profile=profile;
+  }
+
+  #drawActorShadows=(world,clip,uniform)=>{
+    this.painter.camera(clip);
+    this.painter.bind(uniform);
+    this.actors.draw(this.painter,world,false,true);
+  };
+
+  draw(world,settings=DEFAULT_VISUAL,effects=null) {
+    if (this.disposed) return;
+    if (world.course!==this.course) throw Error('renderer course mismatch');
+    const {gl}=this.renderer, pass=this.profile==='flat' ? null : this.materials;
     if(effects&&!this.impacts){
       this.impacts=new ImpactMeshes(this.renderer);
-      try{this.bloom=new BloomComposite(this.renderer.gl);}
-      catch{this.bloom=null;} // Direct rendering still supports fog and impacts.
+      try{this.bloom=new BloomComposite(gl);}catch{this.bloom=null;}
     }
     this.options.fog=effects ? .035 : .009;
     this.options.fov=world.view.fov;
-    this.renderer.begin(world.origin,world.aim.orientation,this.options);
+    if (pass) {
+      pass.begin(world,this.profile,this.staticCasters,this.#drawActorShadows,this.options.fog);
+    } else {
+      this.renderer.begin(world.origin,world.aim.orientation,this.options);
+    }
     const composite=effects&&this.bloom?.begin();
     this.fxProfile=effects?(composite?'bloom':'direct'):'classic';
-    this.renderer.draw(this.staticMesh);
-    if(world.encounter){
-      if(!this.pad){
-        const [x,z]=RELAY_PAD,stream=new BoxVertexStream(2);
-        stream.appendXYZRGB(x,.025,z,1.2,.014,.12,.93,.77,.23);
-        stream.appendXYZRGB(x,.026,z,.12,.014,1.2,.93,.77,.23);
-        this.pad=this.renderer.mesh(stream.view());
-      }
-      this.renderer.draw(this.pad);
+    if(pass){
+      gl.bindTexture(gl.TEXTURE_2D,pass.texture);
+      pass.draw(this.staticMesh,0);
+      pass.bindGroup(1);
+    } else {
+      this.renderer.draw(this.staticMesh);
     }
-    for(const target of this.targets){
-      const actor=world.state.actors.find(a=>a.id===target.id);
-      if(!actor||actor.health<=0)continue;
-      const [x,y,z]=actor.position,signalling=world.encounter?.active===actor.id;
-      if(target.x!==x||target.y!==y||target.z!==z||target.signalling!==signalling){
-        this.renderer.update(target.mesh,targetGeometry(this.targetStream,x,y,z,signalling));
-        target.x=x;target.y=y;target.z=z;target.signalling=signalling;
-      }
-      this.renderer.draw(target.mesh);
+    const aspect=this.canvas.width/this.canvas.height;
+    const clip=multiplyMatrices(perspective(world.view.fov,aspect),viewMatrix(world.origin,world.aim.orientation));
+    this.painter.camera(pass ? IDENTITY : clip);
+    this.painter.bind(pass ? pass.active.model : this.renderer.vp);
+    this.actors.draw(this.painter,world,settings.regions);
+    if (pass) {
+      pass.end();
+      gl.useProgram(this.renderer.program);
+      gl.uniform1f(this.renderer.fog,this.options.fog);
+      this.painter.bind();
+      this.painter.camera(clip);
     }
-    if(effects)this.impacts.draw(effects);
+    if (this.lastWorld!==world) {
+      for (const patch of this.environment.patches) patch.detailed=false;
+      this.lastWorld=world;
+    }
+    this.environment.draw(this.painter,world.origin,settings.detail);
+
+    if(world.encounter)this.painter.draw(this.pad);
+    if(effects){
+      gl.uniformMatrix4fv(this.renderer.vp,false,clip);
+      this.impacts.draw(effects);
+      this.painter.bind();
+    }
+
+    // Camera-space pass has its own depth and projection, even against a wall.
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (aspect!==this.rigAspect) {
+      this.rigAspect=aspect;
+      this.rigClip=perspective(1.05,aspect,.04,4);
+    }
+    this.painter.camera(this.rigClip);
+    drawViewmodel(this.painter,this.viewmodels,world,settings.model,aspect);
     if(composite)this.bloom.present(this.renderer);
   }
-  dispose(){if(!this.disposed){this.disposed=true;this.bloom?.dispose();this.renderer.dispose();}}
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed=true;
+    this.bloom?.dispose();
+    this.materials?.dispose();
+    this.renderer.dispose();
+  }
 }
 export class FrameSamples{
   constructor(capacity=240){if(!Number.isSafeInteger(capacity)||capacity<1||capacity>4096)throw new RangeError('capacity');this.data=new Float64Array(capacity);this.scratch=new Float64Array(capacity);this.count=0;this.next=0;}

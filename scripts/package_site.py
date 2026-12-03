@@ -7,12 +7,17 @@ from pathlib import Path
 from verify_vendor import verify
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE", "MODULES.json",
+FILES = ("MODULES.json", "modules/fx/impacts.js", "modules/fx/composite.js", "modules/proving-ground/sound.js",
+         "modules/acoustic/footsteps.js", "modules/acoustic/mixer.js", "modules/intelligence/relay.js",
+         "index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
          "demos/proving-ground/index.html", "demos/proving-ground/app.js",
          "modules/proving-ground/index.js", "modules/proving-ground/render.js",
-         "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js",
-         "modules/fx/impacts.js", "modules/fx/composite.js", "modules/proving-ground/sound.js",
-         "modules/acoustic/footsteps.js", "modules/acoustic/mixer.js", "modules/intelligence/relay.js")
+         "modules/proving-ground/courses.js", "modules/proving-ground/environment.js",
+         "modules/proving-ground/actors.js", "modules/proving-ground/mesh.js", "modules/proving-ground/viewmodel.js",
+         "modules/proving-ground/scene.js", "modules/materials/index.js", "modules/materials/pass.js",
+         "modules/materials/program.js", "modules/lighting/index.js", "modules/lighting/resources.js",
+         "modules/lighting/range-lightmap.js", "modules/lighting/basin-lightmap.js",
+         "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js")
 
 
 def package(destination, root=ROOT):

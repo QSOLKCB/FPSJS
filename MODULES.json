@@ -22,6 +22,36 @@
       "environment": "pure-js",
       "status": "experimental"
     },
+    "materials": {
+      "entry": "modules/materials/index.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "viewmodel": {
+      "entry": "modules/proving-ground/viewmodel.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "actors": {
+      "entry": "modules/proving-ground/actors.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "courses": {
+      "entry": "modules/proving-ground/courses.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "environment": {
+      "entry": "modules/proving-ground/environment.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "lighting": {
+      "entry": "modules/lighting/index.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
     "impact-effects": {
       "entry": "modules/fx/impacts.js",
       "environment": "pure-js",

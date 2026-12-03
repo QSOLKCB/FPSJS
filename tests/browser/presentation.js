@@ -44,18 +44,29 @@ async () => {
   };
   try{
     const empty=new ImpactEffects();
-    for(const kind of ['wall','head']){
+    for(const pose of ['nearWall','farWall','head']){
       const world=new ProvingGround(),fx=new ImpactEffects(),command=[...NEUTRAL];
-      command[2]=kind==='wall'?1.1:0;command[7]=1;world.step(command);
+      const kind=pose==='head'?'head':'wall';
+      command[3]=pose==='farWall'?.06:0;
+      command[2]=pose==='farWall'?.1:kind==='wall'?1.1:0;command[7]=1;world.step(command);
       check(world.events.some(e=>e.type==='impact'&&e.part===kind),'missing '+kind+' contact');
       fx.step(world.events,SOLIDS);
       if(kind==='wall')for(let i=0;i<30;i++)fx.step([],SOLIDS);
-      view.draw(world,empty);const before=readScene();
-      view.draw(world,fx);const after=readScene();
+      view.draw(world,undefined,empty);const before=readScene();
+      rangeGL.polygonOffset(1,3); // Disabled state can retain non-default parameters.
+      view.draw(world,undefined,fx);const after=readScene();
+      check(!rangeGL.isEnabled(rangeGL.POLYGON_OFFSET_FILL)&&rangeGL.getParameter(rangeGL.POLYGON_OFFSET_FACTOR)===1&&
+        rangeGL.getParameter(rangeGL.POLYGON_OFFSET_UNITS)===3,'polygon offset state leaked');
       if(kind==='wall'){
         const mid=(Math.floor(rangeCanvas.height/2)*rangeCanvas.width+Math.floor(rangeCanvas.width/2))*4;
-        pixels.wallBefore=before[mid];pixels.wallAfter=after[mid];
-        check(after[mid]+4<before[mid],'wall decal missing from struck face');
+        pixels[pose]={before:before[mid],after:after[mid]};
+        check(after[mid]+4<before[mid],pose+' decal missing from struck face');
+        check(rangeGL.getParameter(rangeGL.DEPTH_FUNC)===rangeGL.LESS,'decal depth state leaked');
+        if(pose==='farWall'){
+          fx.decals[0].plane-=1; // Move the north-wall decal behind opaque geometry.
+          view.draw(world,undefined,fx);
+          check(readScene().every((v,i)=>v===before[i]),'decal visible through nearer wall');
+        }
       }else{
         let changed=0;for(let i=0;i<before.length;i+=4)if(after[i]>before[i]+4)changed++;
         pixels.sparkPixels=changed;

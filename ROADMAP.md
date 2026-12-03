@@ -1,6 +1,6 @@
 # FPSJS development roadmap
 
-Release acceptance requires exact-head evidence, review and owner approval. The table lists the intended scope of each candidate.
+Implementation status: FPS-PERF-001 is on main. The preceding candidates provide [materials](docs/MATERIAL_001.md) and [lighting](docs/LIGHT_001.md). VIEWMODEL-001, ACTOR-001 and WORLD-001 are implemented together in the [v0.6.0 scene candidate](docs/SCENE_MILESTONES.md). Release acceptance requires exact-head evidence, review and owner approval. No dates or performance measurements are promised.
 
 | Candidate | Mission | Acceptance direction |
 | --- | --- | --- |
@@ -21,9 +21,9 @@ Release acceptance requires exact-head evidence, review and owner approval. The 
 | v0.13.0 | INTEROP-001 | Opt-in adapters for Boomer-Shooter and AFTER//ZERO |
 | v1.0.0 | THE FIRST-PERSON REVOLUTION | Reviewed SDK and reference game |
 
-FX-001, ACOUSTIC-001 and INTELLIGENCE-001 have playable candidates in the stationary range and relay drill. Their implementation uses the FPS-PERF-001 arena baseline. [Controls, bounds and replay rules](docs/RANGE_SYSTEMS.md)
-
 Run an early small radiance feasibility spike in parallel with MATERIAL/LIGHT design, without making the standard mesh runtime depend on it. Investigate asset sizes, sort costs, depth interop, GPU memory, offline operation and licensed sample availability.
+
+The moving Relay Drill builds on the articulated world and lighting candidates. [FX, audio and encounter controls](docs/RANGE_SYSTEMS.md)
 
 ## Verification budgets
 

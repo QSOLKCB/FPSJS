@@ -27,7 +27,7 @@ test('pool storage survives saturation, ages by tick and resets without ghost dr
   const hit={type:'impact',part:'wall',point:[0,1,-24.5],shot:1};
   for(let i=0;i<1000;i++)fx.step([hit],SOLIDS);
   assert.equal(fx.decals[0],decal);assert.equal(fx.sparks[0],spark);
-  const sizes=[],fake={mesh:()=>({}),update:(_,v)=>sizes.push(v.length),draw:()=>{}};
+  const sizes=[],fake={gl:{getParameter:()=>0,isEnabled:()=>false,enable:()=>{},disable:()=>{},polygonOffset:()=>{}},mesh:()=>({}),update:(_,v)=>sizes.push(v.length),draw:()=>{}};
   const mesh=new ImpactMeshes(fake);mesh.draw(fx);
   assert.deepEqual(sizes,[FX_LIMITS.decals*36,FX_LIMITS.sparks*12]);
   for(let i=0;i<FX_LIMITS.decalTicks;i++)fx.step([],SOLIDS);
