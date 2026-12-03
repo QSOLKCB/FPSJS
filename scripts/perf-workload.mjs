@@ -83,7 +83,38 @@ export async function runTrial(config){
     if (probe) {
       // Redraw the final pose synchronously, outside the timed callbacks, before
       // the browser can discard the default framebuffer. Include the whole scene.
-      view.draw(world);
+      // Separate fixed-pose wall-clock experiment. Drain the queue before
+      // sampling and force a single-pixel readback on each measured draw.
+      const pixel = new Uint8Array(4), x = gl.drawingBufferWidth >> 1, y = gl.drawingBufferHeight >> 1;
+      const drawAndRead = () => {
+        view.draw(world);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        gl.finish();
+      };
+      const completed = [];
+      drawAndRead();
+      for (let i = 0; i < 8; i++) {
+        const start = performance.now();
+        drawAndRead();
+        completed.push(performance.now() - start);
+      }
+      requireNoGLError('after completed draws');
+      appearance.drawAndReadbackMs = completed;
+      const submissions = {camera: 0, shadow: 0};
+      const drawArrays = gl.drawArrays;
+      gl.drawArrays = function(...args) {
+        submissions[gl.getParameter(gl.FRAMEBUFFER_BINDING) ? 'shadow' : 'camera']++;
+        return drawArrays.apply(this, args);
+      };
+      try {
+        view.draw(world);
+      } finally {
+        gl.drawArrays = drawArrays;
+      }
+      const visible = 1 + world.remaining;
+      if (submissions.camera !== visible || submissions.shadow !== (profile === 'shadow' ? visible : 0))
+        throw Error('unexpected visual probe draw submissions');
+      appearance.submissions = submissions;
       const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
       gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       requireNoGLError('after visual probe');

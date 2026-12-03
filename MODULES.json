@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.2.0-candidate",
+  "release": "0.3.0-candidate",
   "modules": {
     "proving-ground": {
       "entry": "modules/proving-ground/index.js",
@@ -24,6 +24,11 @@
     },
     "materials": {
       "entry": "modules/materials/index.js",
+      "environment": "pure-js",
+      "status": "experimental"
+    },
+    "lighting": {
+      "entry": "modules/lighting/index.js",
       "environment": "pure-js",
       "status": "experimental"
     }

@@ -1,6 +1,6 @@
 # FPSJS architecture — founding proposal
 
-Status: bootstrap implementation candidate; no stable runtime APIs are yet published.
+Status: v0.3.0 implementation candidate. The reference range has selectable flat, textured, baked, directional and shadowed WebGL profiles.
 
 ## Dependency direction
 
@@ -29,7 +29,7 @@ A replay binds ruleset, initial state, seed, tick commands and version identitie
 - CINEMATIC: optional HDR/PBR, post-processing, richer lighting.
 - RADIANCE: experimental Gaussian splats plus ordinary meshes.
 
-Names describe proposed capabilities, not delivered features or guaranteed equivalence to historical games. Separate content style from quality and backend selection. Start with a native baseline; profile each increment. Context loss, unsupported capabilities, resource disposal and fallback are explicit contracts.
+The reference range implements textured meshes, baked lightmaps, directional lighting and shadows. Animated actors and the cinematic and radiance profiles are roadmap work. Separate content style from quality and backend selection. Start with a native baseline; profile each increment. Context loss, unsupported capabilities, resource disposal and fallback are explicit contracts.
 
 ## Hybrid scene
 

@@ -1,6 +1,6 @@
 # FPSJS development roadmap
 
-Implementation status: FPS-PERF-001 is on main. MATERIAL-001 is implemented in the v0.2.0 candidate (see [materials](docs/MATERIAL_001.md)). No release is accepted until exact-head evidence, review and owner approval. No dates or performance measurements are promised.
+Implementation status: FPS-PERF-001 is on main. The v0.2.0 and v0.3.0 candidates implement [materials](docs/MATERIAL_001.md) and [lighting](docs/LIGHT_001.md). No release is accepted until exact-head evidence, review and owner approval. No dates or performance measurements are promised.
 
 | Candidate | Mission | Acceptance direction |
 | --- | --- | --- |
