@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ("index.html", "site.css", ".nojekyll", "LICENSE", "NOTICE",
          "demos/proving-ground/index.html", "demos/proving-ground/app.js",
          "modules/proving-ground/index.js", "modules/proving-ground/render.js",
+         "modules/proving-ground/scene.js", "modules/materials/index.js", "modules/materials/pass.js",
          "modules/proving-ground/clock.js", "modules/proving-ground/replay-log.js")
 
 

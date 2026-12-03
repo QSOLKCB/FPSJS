@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "11bfd6d0b35bfda89a22a957b32795055bd393976f395c82cabb09af99b05ac5"
 MAX_TRACE = 32 * 1024 * 1024
+PROFILE_PAIRS = (("flat", "material"),)
 
 
 def git(*args):
@@ -83,6 +84,40 @@ def trace_trial(browser, page, execute, out):
     return result, summary
 
 
+def profile_evidence(page, url, execute, pairs, reference, gpu, out):
+    comparisons, pixels, image_names = [], {}, []
+    for a, b in PROFILE_PAIRS:
+        trials, deltas = [], []
+        for pair in range(pairs):
+            rows = {}
+            for profile in ((a, b) if pair % 2 == 0 else (b, a)):
+                page.goto(url)
+                result = execute(page, "render", profile=profile, probe=True, save_image=profile not in pixels)
+                if result["profile"] != profile or result["gpu"] != gpu or result.pop("replay") != reference:
+                    raise ValueError(f"profile, renderer or replay mismatch: {profile}")
+                canvas = result["canvas"]
+                if (canvas["width"], canvas["height"], canvas["dpr"]) != (960, 540, 1):
+                    raise ValueError("profile comparison viewport changed")
+                digest = result["pixelSHA256"]
+                if profile in pixels and pixels[profile] != digest:
+                    raise ValueError(f"rendered pixels changed for repeated profile: {profile}")
+                if profile not in pixels:
+                    name = f"profile-{profile}.png"
+                    (out / name).write_bytes(base64.b64decode(result.pop("png"), validate=True))
+                    image_names.append(name)
+                    pixels[profile] = digest
+                result["pair"] = pair
+                trials.append(result)
+                rows[profile] = result
+            if pixels[a] == pixels[b]:
+                raise ValueError(f"profile comparison produced identical pixels: {a}, {b}")
+            deltas.append({metric: {key: rows[b][metric][key] - rows[a][metric][key]
+                                    for key in ("meanMs", "p50Ms", "p95Ms", "p99Ms")}
+                           for metric in ("raf", "callback")})
+        comparisons.append({"a": a, "b": b, "trials": trials, "pairedBMinusAMs": deltas})
+    return comparisons, image_names
+
+
 def run(args):
     if not 30 <= args.frames <= 1200 or not 0 <= args.warmup <= 120 or args.frames + args.warmup > 1200 or not 2 <= args.pairs <= 8:
         raise ValueError("invalid frames/warmup/pairs; require 30..1200 frames, 0..120 warmup, total <=1200, 2..8 pairs")
@@ -134,12 +169,13 @@ def run(args):
                     finally:
                         gpu_session.detach()
 
-                    def execute(page, mode, trace=False):
+                    def execute(page, mode, trace=False, profile="flat", probe=False, save_image=False):
                         frames = args.trace_frames if trace else args.frames
                         result = page.evaluate("""async config => {
                             const {runTrial}=await import('/scripts/perf-workload.mjs');
                             return await runTrial(config);
-                        }""", {"mode": mode, "frames": frames, "warmup": args.warmup, "trace": trace})
+                        }""", {"mode": mode, "frames": frames, "warmup": args.warmup, "trace": trace,
+                               "profile": profile, "probe": probe, "saveImage": save_image})
                         if result["ticks"] != frames + args.warmup or result["draws"] != (frames + args.warmup if mode == "render" else 0):
                             raise ValueError("unexpected workload count")
                         if len(result["intervals"]) != frames or len(result["callbackWork"]) != frames:
@@ -211,6 +247,10 @@ def run(args):
                         }""", fault)
                         if not verdict.startswith(expected):
                             raise ValueError(f"negative control {fault}: {verdict}")
+                    comparisons, image_names = [], []
+                    if args.compare_profiles:
+                        comparisons, image_names = profile_evidence(
+                            page, origin + "/perf.html", execute, args.pairs, reference, rows[0]["gpu"], out)
                     if errors or external:
                         raise ValueError(f"browser errors={errors}; external requests={external}")
                     browser_version = browser.version
@@ -233,6 +273,7 @@ def run(args):
               "packageSHA256": manifest, "frames": args.frames, "warmup": args.warmup,
               "pairs": args.pairs, "untracedTrials": rows,
               "tracedTrial": traced, "gc": gc, "replayParity": True,
+              "profileComparisons": comparisons,
               "negativeControls": {"rejectedFramebuffer": True, "rejectedWrongReplay": True},
               "limitations": ["one deterministic simulation tick per RAF; not the live fixed-clock scheduler or full HUD",
                               "A/B isolates rendering work; not an across-release speed comparison",
@@ -242,7 +283,7 @@ def run(args):
                               "software and hardware-reported trials are separate environments, not interchangeable",
                               "bounded trace and repeated trials; not long endurance or physical GPU attestation"]}
     write_json(out / "report.json", report)
-    names = ["report.json", "replay.json", "trace.json"]
+    names = ["report.json", "replay.json", "trace.json", *image_names]
     (out / "SHA256SUMS").write_text("".join(f"{sha((out / n).read_bytes())}  {n}\n" for n in names), encoding="utf-8")
     print(json.dumps({"head": head, "renderer": rows[0]["gpu"], "trials": len(rows),
                       "gc": gc, "receipt": str(out)}, indent=2))
@@ -250,6 +291,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compare-profiles", action="store_true", help="run alternating drawn profile pairs and save visual probes")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--renderer", choices=("swiftshader", "native"), default="swiftshader")
     parser.add_argument("--frames", type=int, default=240)

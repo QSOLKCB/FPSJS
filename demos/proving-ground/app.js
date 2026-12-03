@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {ProvingGround,NEUTRAL,verifyReplay,MAX_REPLAY_BYTES} from '../../modules/proving-ground/index.js';
-import {GroundView,FrameSamples,frameDisplayKey} from '../../modules/proving-ground/render.js';
+import {GroundView,RENDER_PROFILES,FrameSamples,frameDisplayKey} from '../../modules/proving-ground/render.js';
 import {GroundClock} from '../../modules/proving-ground/clock.js';
 import {ReplayLog} from '../../modules/proving-ground/replay-log.js';
 const $=id=>document.getElementById(id),canvas=$('view'),overlay=$('overlay'),status=$('status');
@@ -42,7 +42,7 @@ function pause(message='Paused. Choose a mode to resume.',release=true){
   if(!tape.faulted)updateHUD();
 }
 function ready(){return !disposed&&!contextLost&&!!view&&!world.complete&&!tape.faulted;}
-function syncReady(){const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;$('save').disabled=tape.faulted;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':tape.faulted?'faulted':view?'complete':'unavailable';}
+function syncReady(){profileSelect.disabled=disposed||contextLost||!view;const available=ready();$('start').disabled=!available;$('fallback').disabled=!available;$('save').disabled=tape.faulted;canvas.dataset.renderer=available?'ready':disposed?'disposed':contextLost?'lost':tape.faulted?'faulted':view?'complete':'unavailable';}
 function begin(kind){
   if(!ready())return false;
   generation++;clearInput();running=true;pending=false;mode=kind;overlay.hidden=true;clock.reset();clock.setPaused(false);samples.clear();last=null;perfAt=0;canvas.focus();raf=requestAnimationFrame(frame);return true;
@@ -63,7 +63,27 @@ document.addEventListener('pointerlockchange',()=>{
   else if(running&&mode==='locked'||pending)pause('Mouse released. Resume deliberately.',false);
 });
 document.addEventListener('pointerlockerror',()=>{if(pending)pause('Capture denied. Choose play without capture.');});
+const profileSelect = $('profile');
+function changeProfile(profile) {
+  if (!view || contextLost || disposed) return;
+  try {
+    view.setProfile(profile);
+    view.draw(world);
+    profileSelect.value = profile;
+    $('profile-name').textContent = profileSelect.selectedOptions[0].textContent;
+  } catch (e) {
+    profileSelect.value = view.profile;
+    status.textContent = 'Visual profile unavailable: ' + e.message;
+    if (running) pause(status.textContent);
+  }
+}
+profileSelect.onchange = () => changeProfile(profileSelect.value);
 window.addEventListener('keydown',e=>{
+  if (running && e.code === 'KeyV' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    if (!e.repeat) changeProfile(RENDER_PROFILES[(RENDER_PROFILES.indexOf(view.profile) + 1) % RENDER_PROFILES.length]);
+    return;
+  }
   if(e.code==='Escape'&&(running||pending)){pause();return;}
   if(!running||!tracked.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();
   if(!e.repeat&&!keys.has(e.code)){keys.add(e.code);edges.add(e.code);}
@@ -102,7 +122,18 @@ function frame(now){
 $('restart').onclick=()=>{if(disposed||contextLost)return;pause('Fresh range. Choose a mode.');world=new ProvingGround();tape=new ReplayLog(world);samples.clear();invalidateHUD();writePerf('Frame samples: 0');$('heading').textContent='PROVING GROUND';view?.draw(world);updateHUD();syncReady();status.textContent='Fresh range. Choose a mode.';};
 $('save').onclick=()=>{let source;try{source=tape.serialize();}catch(e){status.textContent='Replay unavailable: '+e.message;syncReady();return;}const blob=new Blob([source],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fpsjs-proving-ground.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onchange=async e=>{const request=++replayGeneration,token=generation,file=e.target.files[0];e.target.value='';if(!file)return;const current=()=>request===replayGeneration&&token===generation;try{if(file.size>MAX_REPLAY_BYTES)throw Error('replay too large');const source=await file.text();if(!current())return;const result=verifyReplay(source);if(current())status.textContent='Verified: '+result.tick+' ticks, '+result.hits+' hits.';}catch(err){if(current())status.textContent='Rejected: '+err.message;}};
+function initializeView() {
+  view = new GroundView(canvas);
+  try {
+    view.setProfile(profileSelect.value);
+  } catch (e) {
+    profileSelect.value = 'flat';
+    status.textContent = 'Using flat colour. ' + e.message;
+  }
+  $('profile-name').textContent = profileSelect.selectedOptions[0].textContent;
+  view.draw(world);
+}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;pause('WebGL context lost. Waiting for restoration.');view?.dispose();view=null;syncReady();});
-canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{view=new GroundView(canvas);view.draw(world);contextLost=false;status.textContent=tape.faulted?'Recording faulted; restart required.':'WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
+canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;try{initializeView();contextLost=false;status.textContent=tape.faulted?'Recording faulted; restart required.':'WebGL restored. Resume deliberately.';}catch(e){view?.dispose();view=null;contextLost=true;status.textContent=e.message;}finally{syncReady();}});
 window.addEventListener('pagehide',e=>{pause('Page hidden.');if(!e.persisted){disposed=true;view?.dispose();syncReady();}});
-try{view=new GroundView(canvas);view.draw(world);updateHUD();}catch(e){view?.dispose();view=null;status.textContent='Renderer initialization failed: '+e.message;console.error(e);}finally{syncReady();}
+try{initializeView();updateHUD();}catch(e){view?.dispose();view=null;status.textContent='Renderer initialization failed: '+e.message;console.error(e);}finally{syncReady();}
