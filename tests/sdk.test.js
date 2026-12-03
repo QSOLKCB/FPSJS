@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SCENE_FORMAT,LIMITS,admitScene,readScene,compileScene,gaussian,readSplat,writeSplat,SPLAT_LIMIT,
-  signalStation,SignalMission,verifyRun,MAX_TICKS} from '../modules/sdk/index.js';
+  OrbitCamera,signalStation,SignalMission,verifyRun,MAX_TICKS} from '../modules/sdk/index.js';
 import {FoundryDocument} from '../foundry/document.js';
 import {fromBoomerArena} from '../modules/interop/boomer.js';
 import {fromAfterSector} from '../modules/interop/after-zero.js';
@@ -130,4 +130,17 @@ test('AFTER sector uses three-metre tile centres, inverted yaw, walkable coolant
   const cover=w.boxes.find(b=>b.material==='cover');assert.deepEqual(cover.center,[10.5,.675,9]);assert.deepEqual(cover.size,[6,1.35,3]);
   assert.ok(w.floor.clear([12,15],[12,15]));assert.equal(w.floor.clear([12,18],[12,18]),false);
   tiles[0][2]=0;assert.throws(()=>fromAfterSector(map),/boundary/);
+});
+
+test('reattaching the orbit camera replaces its listeners and stale cleanup leaves the current binding intact',()=>{
+  const camera=new OrbitCamera(),a=new EventTarget(),b=new EventTarget(),event=new Event('keydown',{cancelable:true});
+  Object.defineProperty(event,'key',{value:'ArrowRight'});
+  let old=0,current=0;
+  const dropOld=camera.attach(a,()=>old++);a.dispatchEvent(event);assert.equal(old,1);
+  const dropCurrent=camera.attach(a,()=>current++);dropOld();
+  const before=camera.yaw;a.dispatchEvent(event);assert.equal(old,1);assert.equal(current,1);
+  assert.ok(Math.abs(camera.yaw-before-.12)<1e-12);
+  camera.attach(b,()=>current++);dropCurrent();a.dispatchEvent(event);assert.equal(current,1);
+  b.dispatchEvent(event);assert.equal(current,2);
+  camera.detach();camera.detach();b.dispatchEvent(event);assert.equal(current,2);
 });

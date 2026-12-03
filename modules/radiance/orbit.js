@@ -5,6 +5,7 @@ export function orientation(yaw,pitch){
   return quatMultiply([0,Math.sin(yaw/2),0,Math.cos(yaw/2)],[Math.sin(pitch/2),0,0,Math.cos(pitch/2)]);
 }
 export class OrbitCamera {
+  #unbind=null;
   constructor(){
     this.target=[0,0,0];this.distance=5;this.yaw=.55;this.pitch=-.32;
   }
@@ -26,23 +27,27 @@ export class OrbitCamera {
     return {position:[this.target[0]+d*Math.sin(this.yaw)*c,this.target[1]-d*Math.sin(this.pitch),
       this.target[2]+d*Math.cos(this.yaw)*c],orientation:orientation(this.yaw,this.pitch)};
   }
+  detach(){this.#unbind?.();}
   attach(canvas,redraw){
+    this.detach();
+    const bindings=new AbortController();
+    const on=(type,handler,options={})=>canvas.addEventListener(type,handler,{...options,signal:bindings.signal});
     let drag=null;
-    canvas.addEventListener('pointerdown',e=>{
+    on('pointerdown',e=>{
       if(e.button!==0||drag)return;
       canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};
     });
-    canvas.addEventListener('pointermove',e=>{
+    on('pointermove',e=>{
       if(drag?.id!==e.pointerId)return;
       this.yaw-=(e.clientX-drag.x)*.008;
       this.pitch=Math.max(-1.5,Math.min(1.5,this.pitch+(e.clientY-drag.y)*.008));
       drag.x=e.clientX;drag.y=e.clientY;redraw();
     });
-    canvas.addEventListener('lostpointercapture',()=>{drag=null;});
-    canvas.addEventListener('wheel',e=>{
+    on('lostpointercapture',()=>{drag=null;});
+    on('wheel',e=>{
       e.preventDefault();this.distance=Math.max(.15,Math.min(3000,this.distance*Math.exp(Math.sign(e.deltaY)*.14)));redraw();
     },{passive:false});
-    canvas.addEventListener('keydown',e=>{
+    on('keydown',e=>{
       const turn={ArrowLeft:-.12,ArrowRight:.12},tilt={ArrowUp:-.10,ArrowDown:.10};
       if(Object.hasOwn(turn,e.key))this.yaw+=turn[e.key];
       else if(Object.hasOwn(tilt,e.key))this.pitch=Math.max(-1.5,Math.min(1.5,this.pitch+tilt[e.key]));
@@ -50,5 +55,13 @@ export class OrbitCamera {
       else return;
       e.preventDefault();redraw();
     });
+    const detach=()=>{
+      bindings.abort();
+      if(drag&&canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id);
+      drag=null;
+      if(this.#unbind===detach)this.#unbind=null;
+    };
+    this.#unbind=detach;
+    return detach;
   }
 }

@@ -176,4 +176,4 @@ preview.addEventListener('webglcontextrestored',()=>{setupView();if(view)notify(
 orbit.attach(preview,draw);frame();setupView();refresh();
 if(openMessage)notify(openMessage);
 new ResizeObserver(draw).observe(preview);new ResizeObserver(drawPlan).observe($('plan'));
-window.addEventListener('pagehide',e=>{if(!e.persisted){importToken++;view?.dispose();view=null;}});
+window.addEventListener('pagehide',e=>{if(!e.persisted){importToken++;orbit.detach();view?.dispose();view=null;}});

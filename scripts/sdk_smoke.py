@@ -1,6 +1,7 @@
 """Exercise the shipped SDK, editor and reference game over the packaged origin."""
 import json
 import struct
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -134,6 +135,29 @@ def check_sdk(page, origin, out):
     text_is("#status", "Graphics restored")
     restored = download("#save", "restored-signal-run.json")
     assert tape.read_bytes() == restored.read_bytes()
-    return {"compositing": pixels, "cloudImport": True, "editorRoundTrip": True, "hostImports": 2,
+    # A fixed browser clock drives ordinary DOM key presses through the entire
+    # shipped course. The saved run is verified by the packaged game itself.
+    page.locator("#restart").click()
+    page.clock.install(time=datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc))
+    page.clock.pause_at(datetime(2026, 1, 1, 0, 0, 2, tzinfo=timezone.utc))
+    page.locator("#play").click()
+    legs = [([("a", 890), ("w", 1550)], "1/3"), ([("d", 2000), ("w", 1110)], "2/3"),
+            ([("w", 1550), ("a", 1780)], "3/3"), ([("d", 670), ("w", 780)], "extracted")]
+    for moves, expected in legs:
+        for key, elapsed in moves:
+            page.keyboard.down(key)
+            page.clock.run_for(elapsed)
+            page.keyboard.up(key)
+        page.keyboard.press("e")
+        page.clock.run_for(40)
+        assert expected in page.locator("#objective").inner_text()
+    page.clock.resume()
+    clear = download("#save", "signal-station-clear.json")
+    final_state = json.loads(clear.read_text())["result"]
+    assert final_state["mask"] == 7 and final_state["phase"] == "extracted"
+    page.locator("#replay").set_input_files(str(clear))
+    text_is("#status", f"Verified {final_state['ticks']} ticks · extracted")
+    page.screenshot(path=str(out / "signal-station-clear.png"))
+    return {"referenceExtractionTicks": final_state["ticks"], "compositing": pixels, "cloudImport": True, "editorRoundTrip": True, "hostImports": 2,
             "customExtractionTicks": json.loads(run.read_text())["result"]["ticks"],
             "stationReplayTicks": state["ticks"], "contextRestoredIdenticalRun": True}

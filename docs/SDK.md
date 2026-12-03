@@ -45,7 +45,7 @@ view.dispose();
 | `world.floor.clear(a,b)`, `.route(a,b)`, `.move(position,delta)` | XZ world metres. Query a swept standing footprint, find a route through clear edges, or move by up to one metre from a valid position with wall sliding. A route includes its input endpoints, or is empty if disconnected. |
 | `HybridView(canvas,scene)` | Own a WebGL 1 renderer. `setScene(scene)` replaces scene data, `setRelays(bitmask)` sets marker colours, and `draw(position,quaternion,mode,{markers})` draws one frame. Modes are `mesh`, `splat`, `hybrid`. Call `dispose()` on teardown and reconstruct after context restoration. |
 | `gaussian(center,scale,rotation,rgba)`, `readSplat(buffer)`, `writeSplat(cloud)` | Construct a normalized record or convert a bounded local binary cloud. `SPLAT_LIMIT` and `SPLAT_BYTES` describe the wire budget. |
-| `OrbitCamera`, `orientation(yaw,pitch)` | Orbit framing and camera-to-world XYZW orientation in radians. Camera construction works without a DOM. Canvas input is attached explicitly. |
+| `OrbitCamera`, `orientation(yaw,pitch)` | Orbit framing and camera-to-world XYZW orientation in radians. Camera construction works without a DOM. Calling `attach(canvas,redraw)` replaces any previous binding and returns a cleanup function. Call `detach()` on teardown. |
 | `signalStation()`, `SignalMission(scene)`, `GroundClock` | Original reference scene, deterministic mission and bounded 60 Hz clock. The mission exposes `state`, `world`, `ticks`, `phase`, `step(command)` and `save()`. |
 | `verifyRun(text)`, `RUN_FORMAT`, `RUN_BYTES`, `MAX_TICKS` | Re-simulate the embedded scene and commands, reject a mismatched result, return the verified terminal or in-progress state. |
 
@@ -125,7 +125,7 @@ A command is `[strafe,forward,yawUnits,pitchUnits,use]`. Movement inputs are int
 | Binary admission and scene limits | `tests/sdk.test.js` checks an independently encoded cloud, quaternion order, malformed records, getters, dangling references, frozen copies and expanded quotas. |
 | Coordinates, rendering and movement | Node checks a rotated, scaled asset, thin walls, overhead clearance and complete route segments. `tests/browser/hybrid.js` reads actual pixels for near/far occlusion, camera-order reversal and rotated anisotropy. |
 | Authoring boundary | A rejected edit preserves its predecessor. Packaged browser interaction edits a material, places an asset, imports/exports a cloud and scene, undoes an edit and plays the exact local level. |
-| Rules and replay | Node completes the shipped three-relay course through normal inputs, verifies extraction, rejects tampering and exercises timeout. Chromium completes an edited level, records the shipped reference game and verifies identical replay bytes across context restoration. |
+| Rules and replay | Node completes the shipped three-relay course through normal inputs, verifies extraction, rejects tampering and exercises timeout. Chromium completes an edited level and the shipped three-relay reference game through keyboard input, verifies the extraction recording and checks identical replay bytes across context restoration. |
 | Packaging and compatibility | The allowlist and pinned vendor hashes are checked. Browser smoke blocks outbound requests. Both host adapters have synthetic CI fixtures and a separately reproducible pinned-host check. Existing range replays and profiling checks run in the same verification workflow. |
 
 ```sh
@@ -136,4 +136,4 @@ uv run --no-project python scripts/package_site.py ../fpsjs-site
 uv run --no-project --with playwright==1.56.0 python scripts/browser_smoke.py --site ../fpsjs-site --out ../fpsjs-evidence
 ```
 
-The browser evidence artifact contains the SDK results under `report.json → sdk`, three screenshots and exported scene, cloud and run files. WebGL 1 / Chromium SwiftShader is the automated rendering environment. Independent maintainer review, native-GPU characterization and the owner’s release decision remain open.
+The browser evidence artifact contains the SDK results under `report.json → sdk`, screenshots of the viewer, editor and game, plus exported scene, cloud and run files. WebGL 1 / Chromium SwiftShader is the automated rendering environment. Independent maintainer review, native-GPU characterization and the owner’s release decision remain open.

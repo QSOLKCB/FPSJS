@@ -40,5 +40,5 @@ $('sample').onclick=()=>{request++;accept(chargeField(),'Charge rings');};
 orbit.attach(canvas,draw);new ResizeObserver(draw).observe(canvas);
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();dispose();$('status').textContent='Graphics context lost.';});
 canvas.addEventListener('webglcontextrestored',init);
-window.addEventListener('pagehide',e=>{if(!e.persisted){request++;dispose();}});
+window.addEventListener('pagehide',e=>{if(!e.persisted){request++;orbit.detach();dispose();}});
 init();
