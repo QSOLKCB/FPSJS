@@ -51,6 +51,12 @@ view.dispose();
 
 The SDK entry can be imported in a CPU-only ES module environment. Construct the view only after acquiring a canvas. The other range, lighting, actor, audio and encounter modules have their existing entries in `MODULES.json`.
 
+## Layout survey
+
+`surveyScene(scene)` returns a detached report with `connected`, total `distance` and ordered `legs` through spawn, numbered relays and exit. Each leg includes `from`, `to`, the same walking `path` used by SignalMission admission, path length in metres (null if disconnected), and `blocker`. This is the first instance intersected by the direct segment at 1.59 m eye height, or null for clear. Closed faces count and source order breaks ties. The report measures this route without claiming optimality. Sight ignores facing, splats and markers. Low walls can block walking while leaving a clear view. The editor shows both results and gameplay stays unchanged.
+
+This original layout diagnostic takes design inspiration from qengine's separation of level data and game logic (klaussilveira/qengine at 4bbbb604e5ce578541c8ed8c9f1f428d4fbf6c32). No donor code, formats or assets were imported.
+
 ## Gaussian wire format and compositing
 
 The experimental viewer accepts local uncompressed `.splat` files of 1–8,192 consecutive 32-byte records. Each record has six little-endian float32 values at offsets 0–23 (XYZ centre in metres, then three positive principal-axis standard deviations), four straight RGBA bytes at 24–27, and four unsigned quaternion bytes in **WXYZ** order at 28–31. Decode a quaternion component as `(byte-128)/128`, then normalize. The JS representation uses **XYZW**. Export quantizes colour and rotation. PLY, trained spherical-harmonic coefficients and compressed capture formats are outside this reader.

@@ -23,7 +23,7 @@ FILES = ("MODULES.json", "modules/fx/impacts.js", "modules/fx/composite.js", "mo
          "modules/hybrid/scene.js", "modules/hybrid/world.js", "modules/hybrid/floor.js", "modules/hybrid/view.js",
          "modules/hybrid/station.js", "modules/hybrid/local-files.js",
          "foundry/index.html", "foundry/app.js", "foundry/document.js", "foundry/plan.js",
-         "modules/interop/boomer.js", "modules/interop/after-zero.js", "modules/sdk/index.js", "modules/sdk/mission.js",
+         "modules/interop/boomer.js", "modules/interop/after-zero.js", "modules/sdk/index.js", "modules/sdk/mission.js", "modules/sdk/survey.js",
          "demos/revolution/index.html", "demos/revolution/app.js", "docs/SDK.md")
 
 

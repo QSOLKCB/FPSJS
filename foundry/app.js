@@ -6,6 +6,7 @@ import {readSplat,writeSplat,SPLAT_BYTES,SPLAT_LIMIT} from '../modules/radiance/
 import {signalStation} from '../modules/hybrid/station.js';
 import {PREVIEW_KEY,saveFile} from '../modules/hybrid/local-files.js';
 import {FoundryDocument} from './document.js';
+import {surveyScene} from '../modules/sdk/survey.js';
 import {FloorPlan} from './plan.js';
 
 const $=id=>document.getElementById(id),orbit=new OrbitCamera();
@@ -64,7 +65,11 @@ function refresh(pick={}){
   $('origin').value=s.grid.origin.join(', ');$('dimensions').value=s.grid.size.join(', ');$('cell').value=s.grid.cell;$('yaw').value=s.yaw*180/Math.PI;
   options('placed',s.instances,pick.placed);options('asset',s.assets,pick.asset);options('material',s.materials,pick.material);
   placement();partFields();if(pick.material)$('material').value=pick.material;color();
-  const points=[s.spawn,...s.relays,s.exit];paths=points.slice(1).map((p,i)=>doc.world.floor.route(points[i],p));
+  const survey=surveyScene(s);
+  paths=survey.legs.map(leg=>leg.path);
+  $('survey').textContent=survey.legs.map(({to,distance,blocker})=>
+    to+' · '+(distance===null?'unreachable':distance.toFixed(1)+' m')+
+    (blocker?' · view blocked by '+blocker:' · clear view')).join(' / ');
   $('route').textContent=paths.every(p=>p.length)?'Route connected':'Route interrupted';
   $('counts').textContent=doc.world.boxes.length+' boxes · '+doc.world.splats.length+' splats';
   $('undo').disabled=!doc.canUndo;
